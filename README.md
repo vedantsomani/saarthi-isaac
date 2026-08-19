@@ -1,0 +1,144 @@
+# Saarthi Autonomous Flight Simulation
+
+Saarthi is a deterministic, research-oriented autonomous Crazyflie demonstration for NVIDIA Isaac Sim 6.0.1 and Isaac Lab 3.0. It launches a lightweight 3D arena, executes a real finite-state machine, takes off to 2 m, holds, navigates a three-waypoint route, detects and avoids a blocking obstacle without teleportation, resumes the mission, returns home, and lands while logging the complete flight.
+
+The validated v0.1 baseline is **classical geometric control + FSM**. Reinforcement learning, ROS 2, PX4, perception networks, and multi-drone operation are intentionally deferred.
+
+## Demonstrated result
+
+Finalized headless acceptance runs 3, 4, and 5 all reached `COMPLETE` with:
+
+- 3/3 navigation waypoints reached;
+- one `NAVIGATE -> AVOID_OBSTACLE -> NAVIGATE` detour;
+- zero obstacle collisions;
+- 26.2 s simulated mission time;
+- nine FSM transitions;
+- 1,310 physics steps per mission;
+- roughly 161–180 simulation steps/s and 3.21–3.60× real time;
+- approximately 2,224 MiB GPU memory reported by `nvidia-smi` at summary time.
+
+A separately validated **windowed** run registered the Kit visualizer, completed the same mission, and shut down normally. It achieved about 25.4 simulation steps/s (0.51× real time) and used approximately 4,554 MiB GPU memory at summary capture.
+
+The first post-implementation run exposed an Isaac Lab 3.0 quaternion-order integration defect and correctly ended in `FAILSAFE`. The installed API declares `root_quat_w` as XYZW; the adapter now converts it to the controller's explicit WXYZ convention. The failed log was retained locally instead of hidden.
+
+## Architecture
+
+The simulator layer uses NVIDIA's official `CRAZYFLIE_CFG` articulation and the same aggregate body thrust/moment interface used by `Isaac-Quadcopter-Direct-v0`. A geometric controller converts position targets into bounded thrust and attitude moments. The deterministic FSM owns mission phase changes; the mission manager owns waypoint progression; geometric proximity supplies the v0.1 obstacle event. See [Architecture](docs/ARCHITECTURE.md) and [Automata](docs/AUTOMATA.md).
+
+## Prerequisites
+
+- Windows 11 x64 (the validated host kernel is `10.0.26200`)
+- NVIDIA RTX GPU and current driver
+- Isaac Sim 6.0.1 downloaded binary installation
+- Git
+- Internet only for the one-time Isaac Lab/PyTorch setup and uncached Isaac assets
+
+Validated local environment:
+
+- Isaac Sim: `C:\isaacsim`, build `6.0.1-rc.7+release.42383.32955d8d.gl`
+- bundled Python: 3.12.13
+- Isaac Lab source: tag `v3.0.0-beta2.patch1`, commit `ffff603eafc6b74264a5261cc0183d6a65390d78`
+- PyTorch: `2.10.0+cu128`
+- GPU: NVIDIA GeForce RTX 5070 Laptop GPU, 8,151 MiB
+
+See [Environment](docs/ENVIRONMENT.md) for the complete inspection record.
+
+## Installation process actually used
+
+The existing Isaac Sim installation was preserved. No PATH, driver, CUDA, registry, or Windows configuration was changed.
+
+From this repository root in PowerShell:
+
+```powershell
+git clone --depth 1 --branch v3.0.0-beta2.patch1 https://github.com/isaac-sim/IsaacLab.git external/IsaacLab
+
+& 'C:\isaacsim\kit\python\python.exe' -m pip install `
+  --index-url https://download.pytorch.org/whl/cu128 `
+  torch==2.10.0 torchvision==0.25.0
+
+$env:PIP_EXTRA_INDEX_URL = 'https://pypi.nvidia.com'
+& 'C:\isaacsim\kit\python\python.exe' -m pip install 'setuptools<82.0.0' `
+  -e 'external\IsaacLab\source\isaaclab' `
+  -e 'external\IsaacLab\source\isaaclab_ppisp' `
+  -e 'external\IsaacLab\source\isaaclab_assets' `
+  -e 'external\IsaacLab\source\isaaclab_ov' `
+  -e 'external\IsaacLab\source\isaaclab_ovphysx' `
+  -e 'external\IsaacLab\source\isaaclab_physx' `
+  -e 'external\IsaacLab\source\isaaclab_visualizers' `
+  -e 'external\IsaacLab\source\isaaclab_tasks'
+```
+
+`external/` is ignored by Git. This is the official downloaded-binary model: Isaac Lab runs in Isaac Sim's bundled Python rather than an unsupported Conda/venv overlay.
+
+## Run the professor demo
+
+Double-click or run:
+
+```bat
+scripts\run_demo.bat --run-id professor_demo
+```
+
+The batch file detects the validated `C:\isaacsim` installation or uses an explicitly supplied `ISAACSIM_PATH`. It sets environment variables only for that process. The window closes after `COMPLETE` and writes:
+
+```text
+logs\professor_demo_telemetry.csv
+logs\professor_demo_transitions.csv
+logs\professor_demo_summary.json
+```
+
+Expected console milestones:
+
+```text
+IDLE -> ARM -> TAKEOFF -> HOVER -> NAVIGATE
+NAVIGATE -> AVOID_OBSTACLE -> NAVIGATE
+NAVIGATE -> RETURN_HOME -> LAND -> COMPLETE
+```
+
+## Tests
+
+Environment check:
+
+```bat
+scripts\check_environment.bat
+```
+
+Unit tests only:
+
+```powershell
+$env:PYTHONPATH = "$PWD\src"
+& 'C:\isaacsim\kit\python\python.exe' -m pytest -q tests -m 'not isaacsim'
+```
+
+Complete headless pipeline (unit tests, simulator smoke, then full mission):
+
+```bat
+scripts\run_headless_test.bat
+```
+
+The smoke test is bounded and verifies app launch, Crazyflie asset load, pose readback, applied thrust, physics stepping, and clean shutdown. Its latest result is written to `logs\smoke_result.json`.
+
+## Configuration
+
+- `configs\simulation.yaml`: timestep, camera, timeouts, and safety envelope
+- `configs\mission.yaml`: route, obstacle geometry, tolerances, and landing rate
+- `configs\vehicle.yaml`: Crazyflie start pose and controller gains/limits
+
+All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
+
+## Troubleshooting
+
+**Isaac Sim not found** — set `ISAACSIM_PATH` for the current shell, for example `set ISAACSIM_PATH=D:\isaacsim`, then rerun the batch file.
+
+**First launch appears slow** — Kit extension/shader initialization varied from seconds to several minutes during validation. Check Task Manager before terminating it. Later physics execution was consistently faster than real time.
+
+**`--headless` visualizer conflict** — Isaac Lab 3.0 deprecates that form for these demos. Use `--viz none`; the supplied headless launcher already does this.
+
+**Asset/network error** — verify that the official Crazyflie asset is cached or that NVIDIA asset service access is available. Do not replace the asset with a hand-built rigid body unless deliberately changing the research baseline.
+
+**Long-path error while cloning** — the validated shallow checkout succeeded with Windows long paths disabled. If a different path/checkout fails, use a shorter repository path before considering an administrator-level registry change.
+
+**Mission reaches `FAILSAFE`** — inspect the run's transition CSV and final telemetry rows. Safety violations and state timeouts are intentionally not suppressed.
+
+## Scope and extension points
+
+The `GeometricPositionController` can later be replaced by an RL policy while retaining the vehicle command and telemetry interfaces. A hybrid policy can supply local actions only in selected FSM states. Future perturbations and comparison methodology are defined in [Experiments](docs/EXPERIMENTS.md).

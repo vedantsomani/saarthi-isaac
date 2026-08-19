@@ -1,0 +1,81 @@
+# Architecture
+
+## Design goals
+
+v0.1 prioritizes deterministic behavior, inspectable state transitions, real PhysX movement, laptop performance, and clean separation between simulator-dependent and simulator-independent code.
+
+```text
+YAML configuration
+       |
+       v
+Mission runner ---> deterministic FSM ---> transition CSV
+       |                  |
+       |                  v
+       |           target selection <--- mission manager
+       |                  ^                    |
+       |                  |                    v
+       |           obstacle detector ---> avoidance waypoint
+       |                  |
+       v                  v
+geometric controller --> body thrust/moment
+                               |
+                               v
+                  Isaac Lab Crazyflie articulation
+                               |
+                               v
+                    PhysX state (pose/velocity)
+                               |
+                  +------------+-------------+
+                  |                          |
+             safety monitor             telemetry/metrics
+```
+
+## Components
+
+### Simulation
+
+`saarthi.sim.world.SaarthiWorld` creates a single `SimulationContext`, ground plane, modest dome/distant lighting, green home pad, colored waypoint markers, scale-reference posts, three static colliders, a fixed classroom camera, and the official `CRAZYFLIE_CFG` asset.
+
+`saarthi.sim.vehicle.CrazyflieVehicle` is the narrow Isaac Lab boundary. It reads the articulation's root pose and velocities and applies aggregate body thrust/moment through `permanent_wrench_composer.set_forces_and_torques_index`, matching the stock direct quadcopter task's actuation abstraction. It also converts Isaac Lab 3.0's XYZW quaternion buffer to the controller's WXYZ convention.
+
+### Control
+
+`GeometricPositionController` computes:
+
+1. position/velocity feedback in the world frame;
+2. a bounded desired acceleration and body-z direction;
+3. desired roll/pitch with fixed yaw reference;
+4. attitude and angular-rate feedback moment;
+5. bounded collective thrust and body moment.
+
+The four `control_*` telemetry fields are the equivalent X-configuration motor mix. PhysX receives the aggregate wrench, exactly as the stock Isaac Lab direct environment does; the vehicle is never teleported during the mission.
+
+### Autonomy
+
+`FlightStateMachine` is a table-driven deterministic automaton. `MissionManager` owns only navigation waypoint order. `StabilityGate` requires position and speed tolerances to remain satisfied for a duration, preventing single-sample state changes. `SafetyMonitor` enforces finite values, geofence, altitude, speed, and tilt limits.
+
+### Obstacle event
+
+`ObstacleDetector` is a deterministic geometric proximity sensor. It projects configured obstacles into the current forward corridor. At the configured safety distance it generates an avoidance waypoint on the left side of the blocking obstacle. The controller physically flies to that waypoint; reaching it emits `path_clear` and restores the interrupted mission target.
+
+This is deliberately simple for v0.1. A raycast or depth-camera implementation can later replace the detector without changing FSM events.
+
+### Telemetry and metrics
+
+`TelemetryLogger` writes one flight sample per configured decimation step and a separate transition CSV. `MissionMetrics` computes success, mission time, collisions, waypoint rate, trajectory error statistics, transition count, simulation FPS, and real-time factor. The summary additionally captures `nvidia-smi` GPU memory/utilization when available.
+
+## Runtime sequence
+
+1. `AppLauncher` starts Kit with `kit` visualization or `none` for headless.
+2. The arena and official Crazyflie spawn; `SimulationContext.reset()` initializes PhysX.
+3. The runner samples state, evaluates safety/FSM events, selects a target, computes a bounded command, logs telemetry, applies the command, steps physics, and updates articulation buffers.
+4. On `COMPLETE`, `FAILSAFE`, or maximum mission time, summary files are flushed and `SimulationApp.close()` performs normal shutdown.
+
+## Research variants
+
+- **A — Classical:** current controller + FSM.
+- **B — Learned:** policy implements the command provider while preserving arena, vehicle, metrics, and safety interfaces.
+- **C — Hybrid:** FSM retains mission/safety authority and delegates selected control states to a learned policy.
+
+No variant-specific dependency is required by the v0.1 baseline.
+
