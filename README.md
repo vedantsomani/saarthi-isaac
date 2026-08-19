@@ -20,6 +20,8 @@ The Phase 3 property contract and shield claim boundary are documented in
 [`docs/SAFETY_PROPERTIES.md`](docs/SAFETY_PROPERTIES.md) and
 [`docs/SHIELD.md`](docs/SHIELD.md). The pure paired counterexample can be run with
 `scripts\run_counterexample_demo.bat --output-dir logs\phase3_counterexample`.
+The research measurement boundary and sensor-source provenance are documented in
+[`docs/SENSORS.md`](docs/SENSORS.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -158,6 +160,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\mission.yaml`: route, obstacle geometry, tolerances, and landing rate
 - `configs\vehicle.yaml`: Crazyflie start pose and controller gains/limits
 - `configs\shield\default.yaml`: P1-P8 thresholds, finite horizon, geofence, and mode relation
+- `configs\sensors\default.yaml`: seeded IMU/flow/range/GNSS rates, noise, latency, and schedules
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 

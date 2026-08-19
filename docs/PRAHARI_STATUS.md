@@ -54,15 +54,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 4 — sensor simulation
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending sensor bus and IMU/flow/range/GNSS models.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending seeded noise, quality degradation, invalidity, latency, dropout, and GNSS-state coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** The v0.1 navigation path uses exact configured obstacle geometry and is not a valid PRAHARI research sensor path.
-- **FIXES:** Pending measurement-driven interfaces.
-- **COMMIT:** Pending.
-- **REMAINING:** All Phase 4 acceptance criteria and official parameter sources.
+- **STATUS:** VERIFIED
+- **FILES:** `src/saarthi/sensors/{models,bus,config}.py`; package exports while preserving `obstacle_detector.py`; `configs/sensors/default.yaml`; `tests/sensors/`; existing obstacle-detector compatibility test; `docs/SENSORS.md`; updated README.
+- **COMMANDS:** Bundled-Python `pytest -q tests\sensors tests\test_obstacle_detector.py`; `scripts\run_v01_regression.bat pure`; bundled-Python `compileall`; deterministic 10 s/200 Hz producer benchmark; `git diff --check`; independent read-only semantic review plus two targeted re-reviews.
+- **TESTS:** 45 focused sensor/compatibility tests passed; the complete pure gate passed 198 tests with 1 Isaac-marked test deselected. Coverage includes finite immutable messages, ENU/body rotation, stationary/free-fall IMU sign, non-unit quaternions, seeded noise and bias walks, reset/reseed, stream independence, common-random-number dropout recovery, flow altitude/texture/motion quality, range clipping/invalidity, GNSS AVAILABLE/DEGRADED/DENIED with no denied values, half-open/overlapping schedules, O(1) rate gating through extreme gaps/rates, stable exact-causal latency delivery, strict nested/duplicate-YAML validation, and preserved v0.1 detector behavior.
+- **MEASUREMENTS:** A 10 s synthetic trace at 200 truth updates/s produced the expected 1,001 IMU, 1,001 flow, 501 range, and 101 GNSS messages, drained with zero pending samples. The pure run processed 2,001 truth updates in 0.04535 s (about 44,124 updates/s on this host). This is software throughput, not sensor hardware timing.
+- **FAILURES:** Initial audit found sub-period timestamp regressions were not rejected, range noise could escape reportable bounds, late bus publication could violate causality, and suite reseed reset semantics were inconsistent. Independent review then found dropout shifted post-fault random streams, skipped-rate advancement was linear and could stall at floating-point extremes, public delivered samples allowed antedating, nested config errors were uneven, duplicate YAML keys passed silently, and source wording combined independent ToF maxima. A final probe found absolute tolerance could duplicate unchanged timestamps at extreme configured rates.
+- **FIXES:** All sensor paths now validate monotonic truth, advance deadlines arithmetically with ULP-scaled comparisons, consume hidden draws during invalid/dropout acquisitions, preserve independent seeded streams, bound range output, enforce exact acquisition/delivery causality, retain explicit reseeds, and reject malformed/duplicate config. Provenance separates hardware identity/guidance from research choices and explicitly labels the 4 m/50 Hz ToF combination and flow validity interval as abstractions. Final independent review found every reported defect resolved.
+- **COMMIT:** Milestone subject `prahari: add deterministic sensor simulation` (use `git log` for the commit hash).
+- **REMAINING:** None for the Phase 4 pure measurement boundary. Isaac truth adapters, physical scene queries, rendered/raw optical flow, GNSS RF/multipath, and hardware calibration are explicitly outside this gate; the preserved v0.1 geometric detector remains baseline-only.
 
 ## Phase 5 — belief estimator
 

@@ -1,0 +1,44 @@
+# Phase 4 pure-Python sensor model. Units are SI; all frames are local ENU/body as documented in models.py.
+seed: 17
+imu:
+  rate_hz: 100.0
+  latency_s: 0.002
+  acceleration_white_noise_std_mps2: [0.02, 0.02, 0.02]
+  angular_velocity_white_noise_std_radps: [0.002, 0.002, 0.002]
+  acceleration_bias_mps2: [0.0, 0.0, 0.0]
+  angular_velocity_bias_radps: [0.0, 0.0, 0.0]
+  acceleration_bias_random_walk_std_mps2_sqrt_s: [0.001, 0.001, 0.001]
+  angular_velocity_bias_random_walk_std_radps_sqrt_s: [0.0001, 0.0001, 0.0001]
+  dropout_intervals: []
+optical_flow:
+  rate_hz: 100.0
+  latency_s: 0.010
+  min_altitude_m: 0.20
+  nominal_altitude_m: 1.00
+  max_altitude_m: 3.00
+  min_quality: 0.25
+  max_horizontal_speed_mps: 3.0
+  velocity_white_noise_std_mps: 0.03
+  dropout_intervals: []
+rangefinder:
+  rate_hz: 50.0
+  latency_s: 0.020
+  min_distance_m: 0.04
+  max_distance_m: 4.0
+  white_noise_std_m: 0.02
+  dropout_intervals: []
+gnss:
+  rate_hz: 10.0
+  latency_s: 0.100
+  position_white_noise_std_m: [0.8, 0.8, 1.2]
+  velocity_white_noise_std_mps: [0.05, 0.05, 0.08]
+  degraded_noise_multiplier: 4.0
+  degraded_quality: 0.35
+  state_intervals:
+    - start_s: 20.0
+      end_s: 30.0
+      state: DEGRADED
+    - start_s: 45.0
+      end_s: 55.0
+      state: DENIED
+  dropout_intervals: []
