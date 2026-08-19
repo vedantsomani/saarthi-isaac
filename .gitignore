@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environments and local dependencies
+.venv/
+venv/
+env/
+external/
+_isaac_sim/
+
+# Isaac Sim / Kit generated data
+.nvidia-omniverse/
+kit/cache/
+kit/data/
+kit/logs/
+*.usd~
+
+# Mission output (keep the directory via .gitkeep)
+logs/*
+!logs/.gitkeep
+
+# Editors and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Large generated artifacts
+*.pt
+*.pth
+*.onnx
+*.engine
+*.mp4
+*.avi
+

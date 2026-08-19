@@ -1,0 +1,282 @@
+"""Run the complete Saarthi autonomous mission in Isaac Sim."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from isaaclab.app import AppLauncher
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--run-id", default=None, help="Log filename prefix")
+parser.add_argument("--max-sim-time", type=float, default=None)
+AppLauncher.add_app_launcher_args(parser)
+parser.set_defaults(visualizer=["kit"])
+args = parser.parse_args()
+
+app_launcher = AppLauncher(args)
+simulation_app = app_launcher.app
+
+from saarthi.autonomy.fsm import Event, FlightState, FlightStateMachine
+from saarthi.autonomy.mission import MissionManager, Waypoint
+from saarthi.autonomy.safety import SafetyMonitor
+from saarthi.config import load_project_config
+from saarthi.control.controller import ControlCommand, GeometricPositionController
+from saarthi.control.waypoint_controller import StabilityGate
+from saarthi.metrics.mission_metrics import MissionMetrics
+from saarthi.sensors.obstacle_detector import Obstacle, ObstacleDetector
+from saarthi.sim.vehicle import CrazyflieVehicle
+from saarthi.sim.world import SaarthiWorld
+from saarthi.telemetry.logger import TelemetryLogger
+
+
+def vector(values: list[float]) -> tuple[float, float, float]:
+    return tuple(float(value) for value in values)  # type: ignore[return-value]
+
+
+def host_metrics() -> dict[str, float | None]:
+    result: dict[str, float | None] = {"gpu_memory_used_mib": None, "gpu_utilization_percent": None}
+    try:
+        query = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used,utilization.gpu", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        memory, utilization = query.stdout.strip().split(",")[:2]
+        result.update(gpu_memory_used_mib=float(memory), gpu_utilization_percent=float(utilization))
+    except Exception:
+        pass
+    return result
+
+
+def main() -> int:
+    config = load_project_config(ROOT)
+    sim_cfg, mission_cfg, vehicle_cfg = config["simulation"], config["mission"], config["vehicle"]
+    if args.max_sim_time is not None:
+        sim_cfg["max_sim_time"] = args.max_sim_time
+    run_id = args.run_id or datetime.now().strftime("mission_%Y%m%d_%H%M%S")
+
+    mission = MissionManager(
+        [Waypoint(item["name"], vector(item["position"]), float(item["tolerance"])) for item in mission_cfg["waypoints"]],
+        home_hover=vector(mission_cfg["home_hover"]),
+        land=vector(mission_cfg["home_ground"]),
+    )
+    obstacles = [
+        Obstacle(item["name"], vector(item["center"]), float(item["radius"]), float(item["height"]))
+        for item in mission_cfg["obstacles"]
+    ]
+    detector = ObstacleDetector(
+        obstacles,
+        safety_distance=float(mission_cfg["obstacle_safety_distance"]),
+        corridor_radius=float(mission_cfg["obstacle_corridor_radius"]),
+    )
+    control_cfg = vehicle_cfg["controller"]
+    controller = GeometricPositionController(
+        position_kp=vector(control_cfg["position_kp"]),
+        velocity_kd=vector(control_cfg["velocity_kd"]),
+        attitude_kp=vector(control_cfg["attitude_kp"]),
+        angular_kd=vector(control_cfg["angular_kd"]),
+        max_horizontal_accel=float(control_cfg["max_horizontal_accel"]),
+        max_thrust_ratio=float(control_cfg["max_thrust_ratio"]),
+        max_moment=vector(control_cfg["max_moment"]),
+    )
+    safety_cfg = sim_cfg["safety"]
+    safety = SafetyMonitor(
+        max_horizontal_distance=float(safety_cfg["max_horizontal_distance"]),
+        max_altitude=float(safety_cfg["max_altitude"]),
+        max_speed=float(safety_cfg["max_speed"]),
+        max_tilt_radians=math.radians(float(safety_cfg["max_tilt_degrees"])),
+    )
+    metrics = MissionMetrics(total_waypoints=len(mission.waypoints))
+
+    world = SaarthiWorld(sim_cfg, mission_cfg, vehicle_cfg)
+    world.sim.reset()
+    vehicle = CrazyflieVehicle(world.robot, str(sim_cfg["device"]))
+    vehicle.initialize()
+    dt = world.dt
+    sim_time = 0.0
+    state_entered = 0.0
+    avoidance_target: tuple[float, float, float] | None = None
+    avoidance_completed = False
+    avoidance_count = 0
+    obstacle_transition_observed = False
+    collision_latched = False
+    hover_gate = StabilityGate(
+        required_time=float(sim_cfg["hover_duration"]),
+        position_tolerance=float(mission_cfg["position_tolerance"]),
+        speed_tolerance=float(mission_cfg["speed_tolerance"]),
+    )
+    takeoff_gate = StabilityGate(0.35, float(mission_cfg["position_tolerance"]), float(mission_cfg["speed_tolerance"]))
+    start_wall = time.perf_counter()
+    start_process_cpu = time.process_time()
+
+    with TelemetryLogger(ROOT / "logs", run_id) as logger:
+        def on_transition(record: object) -> None:
+            logger.log_transition(record)
+            metrics.transition_count += 1
+            print(
+                f"[FSM] t={record.timestamp:6.2f}s {record.previous_state.value} + {record.event.value} -> {record.next_state.value}",
+                flush=True,
+            )
+
+        fsm = FlightStateMachine([on_transition])
+
+        def transition(event: Event, state: object) -> bool:
+            nonlocal state_entered
+            record = fsm.dispatch(event, state.position, state.velocity, timestamp=sim_time)
+            if record is not None:
+                state_entered = sim_time
+                return True
+            return False
+
+        last_command = ControlCommand(0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), 0.0)
+        try:
+            while simulation_app.is_running() and not fsm.terminal and sim_time < float(sim_cfg["max_sim_time"]):
+                state = vehicle.read_state()
+                elapsed = sim_time - state_entered
+
+                if fsm.state not in {FlightState.IDLE, FlightState.ARM, FlightState.LAND}:
+                    violation = safety.violation(state.position, state.velocity, state.attitude)
+                    if violation:
+                        print(f"[SAFETY] {violation}", flush=True)
+                        transition(Event.UNSAFE_CONDITION, state)
+
+                if not fsm.terminal and elapsed > float(sim_cfg["state_timeout"]):
+                    print(f"[TIMEOUT] state={fsm.state.value}", flush=True)
+                    transition(Event.TIMEOUT, state)
+
+                if fsm.state is FlightState.IDLE and sim_time >= float(sim_cfg["idle_duration"]):
+                    transition(Event.START, state)
+                elif fsm.state is FlightState.ARM and elapsed >= float(sim_cfg["arm_duration"]):
+                    transition(Event.SYSTEM_READY, state)
+                elif fsm.state is FlightState.TAKEOFF:
+                    if takeoff_gate.update(dt, state.position, vector(mission_cfg["takeoff"]), state.velocity):
+                        transition(Event.TARGET_ALTITUDE_REACHED, state)
+                elif fsm.state is FlightState.HOVER:
+                    if hover_gate.update(dt, state.position, vector(mission_cfg["takeoff"]), state.velocity):
+                        transition(Event.STABLE, state)
+                elif fsm.state is FlightState.NAVIGATE:
+                    if not avoidance_completed and mission.current is not None:
+                        avoid, _, obstacle = detector.should_avoid(state.position, mission.current_target)
+                        if avoid and obstacle is not None:
+                            avoidance_target = detector.avoidance_waypoint(state.position, mission.current_target, obstacle)
+                            avoidance_count += 1
+                            obstacle_transition_observed = True
+                            transition(Event.OBSTACLE_DETECTED, state)
+                    if fsm.state is FlightState.NAVIGATE:
+                        reached = mission.update(state.position)
+                        if reached:
+                            metrics.reached_waypoints = len(mission.reached)
+                            print(f"[MISSION] reached {reached}", flush=True)
+                        if mission.complete:
+                            transition(Event.MISSION_COMPLETE, state)
+                elif fsm.state is FlightState.AVOID_OBSTACLE and avoidance_target is not None:
+                    if math.dist(state.position, avoidance_target) <= 0.25 and math.sqrt(sum(v * v for v in state.velocity)) <= 0.45:
+                        avoidance_completed = True
+                        transition(Event.PATH_CLEAR, state)
+                elif fsm.state is FlightState.RETURN_HOME:
+                    if math.dist(state.position, mission.home_hover) <= 0.22 and math.sqrt(sum(v * v for v in state.velocity)) <= 0.4:
+                        transition(Event.HOME_REACHED, state)
+                elif fsm.state is FlightState.LAND:
+                    speed = math.sqrt(sum(v * v for v in state.velocity))
+                    if state.position[2] <= float(mission_cfg["landing_altitude"]) + 0.04 and speed <= float(mission_cfg["landing_speed_tolerance"]):
+                        transition(Event.GROUND_CONTACT, state)
+
+                if fsm.state in {FlightState.IDLE, FlightState.ARM, FlightState.FAILSAFE, FlightState.COMPLETE}:
+                    target = vector(mission_cfg["home_ground"])
+                    command = ControlCommand(0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), math.dist(state.position, target))
+                elif fsm.state in {FlightState.TAKEOFF, FlightState.HOVER}:
+                    target = vector(mission_cfg["takeoff"])
+                    command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+                elif fsm.state is FlightState.NAVIGATE:
+                    target = mission.current_target
+                    command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+                elif fsm.state is FlightState.AVOID_OBSTACLE:
+                    target = avoidance_target or mission.current_target
+                    command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+                elif fsm.state is FlightState.RETURN_HOME:
+                    target = mission.home_hover
+                    command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+                else:  # LAND
+                    landing_z = max(
+                        mission.land[2],
+                        mission.home_hover[2] - float(mission_cfg["landing_rate"]) * elapsed,
+                    )
+                    target = (mission.land[0], mission.land[1], landing_z)
+                    command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+
+                nearest_distance, _ = detector.nearest_distance(state.position)
+                if nearest_distance <= -0.03 and not collision_latched:
+                    collision_latched = True
+                    metrics.collision_count += 1
+                    print("[COLLISION] obstacle penetration detected", flush=True)
+                    transition(Event.UNSAFE_CONDITION, state)
+
+                metrics.record_error(command.position_error)
+                if metrics.simulation_steps % int(sim_cfg["telemetry_decimation"]) == 0:
+                    logger.log_sample({
+                        "timestamp": sim_time, "fsm_state": fsm.state.value,
+                        "x": state.position[0], "y": state.position[1], "z": state.position[2],
+                        "vx": state.velocity[0], "vy": state.velocity[1], "vz": state.velocity[2],
+                        "roll": state.attitude[0], "pitch": state.attitude[1], "yaw": state.attitude[2],
+                        "target_x": target[0], "target_y": target[1], "target_z": target[2],
+                        "position_error": command.position_error,
+                        "obstacle_distance": nearest_distance if math.isfinite(nearest_distance) else 999.0,
+                        "control_1": command.motors[0], "control_2": command.motors[1],
+                        "control_3": command.motors[2], "control_4": command.motors[3],
+                    })
+                last_command = command
+                vehicle.apply_command(command)
+                world.sim.step()
+                vehicle.update(dt)
+                sim_time += dt
+        except Exception:
+            state = vehicle.read_state()
+            transition(Event.UNSAFE_CONDITION, state)
+            raise
+        finally:
+            wall_time = time.perf_counter() - start_wall
+            process_cpu_time = time.process_time() - start_process_cpu
+            success = (
+                fsm.state is FlightState.COMPLETE
+                and obstacle_transition_observed
+                and metrics.collision_count == 0
+                and mission.complete
+            )
+            summary = metrics.summary(success, sim_time, wall_time)
+            summary.update({
+                "run_id": run_id,
+                "final_state": fsm.state.value,
+                "avoidance_count": avoidance_count,
+                "obstacle_transition_observed": obstacle_transition_observed,
+                "waypoints_reached": mission.reached,
+                "telemetry_csv": str(logger.telemetry_path),
+                "transitions_csv": str(logger.transitions_path),
+                "process_cpu_time_s": process_cpu_time,
+                "average_host_cpu_utilization_percent": (
+                    100.0 * process_cpu_time / (wall_time * (os.cpu_count() or 1)) if wall_time > 0 else 0.0
+                ),
+                **host_metrics(),
+            })
+            logger.write_summary(summary)
+            print(f"[SUMMARY] {summary}", flush=True)
+
+    return 0 if summary["mission_success"] else 2
+
+
+try:
+    exit_code = main()
+finally:
+    simulation_app.close()
+raise SystemExit(exit_code)

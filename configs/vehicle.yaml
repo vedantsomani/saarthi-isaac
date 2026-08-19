@@ -1,0 +1,10 @@
+start_position: [0.0, 0.0, 0.15]
+controller:
+  position_kp: [1.55, 1.55, 2.20]
+  velocity_kd: [1.75, 1.75, 1.65]
+  attitude_kp: [0.0070, 0.0070, 0.0035]
+  angular_kd: [0.0014, 0.0014, 0.0008]
+  max_horizontal_accel: 1.8
+  max_thrust_ratio: 1.9
+  max_moment: [0.010, 0.010, 0.006]
+

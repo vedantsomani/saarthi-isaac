@@ -1,0 +1,18 @@
+home_ground: [0.0, 0.0, 0.12]
+takeoff: [0.0, 0.0, 2.0]
+home_hover: [0.0, 0.0, 2.0]
+waypoints:
+  - {name: WP2, position: [3.0, 0.0, 2.0], tolerance: 0.28}
+  - {name: WP3, position: [3.0, 3.0, 2.0], tolerance: 0.28}
+  - {name: WP4, position: [0.0, 3.0, 2.0], tolerance: 0.28}
+position_tolerance: 0.20
+speed_tolerance: 0.35
+landing_altitude: 0.16
+landing_rate: 0.35
+landing_speed_tolerance: 0.30
+obstacle_safety_distance: 0.85
+obstacle_corridor_radius: 0.22
+obstacles:
+  - {name: primary_blocker, center: [1.5, 0.0, 1.5], radius: 0.38, height: 3.0, size: [0.70, 0.70, 3.0]}
+  - {name: north_pillar, center: [3.8, 1.6, 1.2], radius: 0.32, height: 2.4, size: [0.60, 0.60, 2.4]}
+  - {name: west_pillar, center: [-1.0, 2.2, 1.0], radius: 0.30, height: 2.0, size: [0.55, 0.55, 2.0]}

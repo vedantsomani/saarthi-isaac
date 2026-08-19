@@ -1,0 +1,17 @@
+physics_dt: 0.02
+device: cuda:0
+max_sim_time: 90.0
+idle_duration: 1.0
+arm_duration: 0.8
+hover_duration: 1.5
+state_timeout: 25.0
+telemetry_decimation: 1
+camera:
+  eye: [7.0, -8.0, 6.0]
+  target: [1.5, 1.5, 1.2]
+safety:
+  max_horizontal_distance: 12.0
+  max_altitude: 5.0
+  max_speed: 5.0
+  max_tilt_degrees: 55.0
+
