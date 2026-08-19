@@ -42,15 +42,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 3 — safety monitors and runtime shield
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending monitor, safety-game, shield, configuration, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending P1–P8 and PASS/MODIFY/OVERRIDE/FAILSAFE coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** All Phase 3 acceptance criteria, including deterministic intervention telemetry and counterexample semantics.
+- **STATUS:** VERIFIED
+- **FILES:** `configs/shield/default.yaml`; `src/saarthi/shield/`; `tests/shield/`; `scripts/run_counterexample_demo.py`; bundled-Python launcher `scripts/run_counterexample_demo.bat`; `docs/SAFETY_PROPERTIES.md`; `docs/SHIELD.md`; updated README.
+- **COMMANDS:** Bundled-Python `pytest -q tests\shield`; `scripts\run_v01_regression.bat pure`; `scripts\run_counterexample_demo.bat --output-dir logs\phase3_counterexample`; bundled-Python `compileall`; `git diff --check`; independent read-only semantic review and targeted probes.
+- **TESTS:** 46 focused tests passed and the complete pure gate passed 155 tests with 1 Isaac-marked test deselected. Coverage includes every P1–P8 trigger/boundary, temporal memory, swept collision segments, ground LAND/DISARMED lifecycle, invalid/satisfiable mode tables, PASS/MODIFY/OVERRIDE/FAILSAFE, residual violations, audit-complete replay, metrics/CSV schemas, artifact naming, causal timestamps, matched hashes/traces, and repeatability.
+- **MEASUREMENTS:** The final paired trace used seed `20260820`, 20 actions at 0.1 s, and matching scenario/exogenous/policy/config hashes. Unshielded execution produced 13 P6-violating action steps and 4 collision samples; shielded execution produced 0 residual violation steps, 0 collision samples, and 20 deterministic HOLD overrides. The final observed shield latency was 52.19 µs mean and 162.9 µs maximum on this host; timing is measured, not deterministic.
+- **FAILURES:** Initial review found that point-only P6 sampling could tunnel through a sphere, the altitude/mode relation had no safe ground-terminal DISARMED state, telemetry rows were shifted by one interval, custom mode tables could make P7/P8 mutually unsatisfiable, intervention rows omitted replay-critical context, declared hashes could drift from executed traces, and whitespace landing states were accepted.
+- **FIXES:** P6 now uses analytic swept segment–sphere intersection; ground lifecycle and DISARMED/P4/mode semantics are explicit; every mode must permit FAILSAFE; action rows use their pre-action context plus a terminal sample; records include complete P1–P8 context, temporal memory, interval, and configuration; execution is scenario-derived with realized trace hashes; state names are stripped for validation. Independent re-review reproduced each fix and found no remaining correctness defect in scope.
+- **COMMIT:** Milestone subject `prahari: implement runtime safety shield` (use `git log` for the commit hash).
+- **REMAINING:** None for the documented Phase 3 finite abstraction. Sensor-derived obstacle/context inputs and physical closed-loop shield evaluation remain later phases; this gate makes no PhysX or unknown-obstacle guarantee.
 
 ## Phase 4 — sensor simulation
 

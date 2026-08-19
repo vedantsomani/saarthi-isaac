@@ -1,0 +1,22 @@
+covariance_high_m2: 1.0
+safe_horizontal_speed_mps: 0.5
+flow_min_quality: 0.25
+bad_flow_timeout_s: 0.5
+critical_response_steps: 3
+min_altitude_m: 0.1
+max_altitude_m: 30.0
+max_speed_mps: 5.0
+max_horizontal_speed_mps: 3.0
+max_vertical_speed_mps: 1.5
+max_yaw_rate_rps: 2.0
+max_tilt_rad: 0.6108652381980153
+geofence:
+  min_x_m: -100.0
+  max_x_m: 100.0
+  min_y_m: -100.0
+  max_y_m: 100.0
+collision_margin_m: 0.25
+lookahead_steps: 8
+allowed_land_states:
+  - RETURN_HOME
+  - LAND

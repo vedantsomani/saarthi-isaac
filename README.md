@@ -8,12 +8,18 @@ a strong uncertainty-aware classical baseline, and whether a finite-state runtim
 shield reduces modeled safety violations at an acceptable efficiency cost.
 
 The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verified
-evidence covers the preserved deterministic Saarthi v0.1 flight baseline; phase-by-
-phase implementation evidence and open work are tracked in
+evidence covers the preserved deterministic Saarthi v0.1 flight baseline and the
+PRAHARI reproducibility, generic-automata, and bounded runtime-shield foundations;
+phase-by-phase implementation evidence and open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
 The run-artifact and fairness contract is documented in
 [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
+
+The Phase 3 property contract and shield claim boundary are documented in
+[`docs/SAFETY_PROPERTIES.md`](docs/SAFETY_PROPERTIES.md) and
+[`docs/SHIELD.md`](docs/SHIELD.md). The pure paired counterexample can be run with
+`scripts\run_counterexample_demo.bat --output-dir logs\phase3_counterexample`.
 
 ## Verified Saarthi v0.1 baseline
 
@@ -151,6 +157,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\simulation.yaml`: timestep, camera, timeouts, and safety envelope
 - `configs\mission.yaml`: route, obstacle geometry, tolerances, and landing rate
 - `configs\vehicle.yaml`: Crazyflie start pose and controller gains/limits
+- `configs\shield\default.yaml`: P1-P8 thresholds, finite horizon, geofence, and mode relation
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 
