@@ -1,4 +1,21 @@
-# Saarthi Autonomous Flight Simulation
+PRAHARI — shielded belief-space navigation for GPS-denied autonomous flight.
+============================================================================
+
+PRAHARI is the active research-platform development branch of the Saarthi
+autonomous-flight simulator. Its research question is whether explicit estimator
+belief improves navigation under GNSS denial relative to point-estimate learning and
+a strong uncertainty-aware classical baseline, and whether a finite-state runtime
+shield reduces modeled safety violations at an acceptable efficiency cost.
+
+The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verified
+evidence covers the preserved deterministic Saarthi v0.1 flight baseline; phase-by-
+phase implementation evidence and open work are tracked in
+[`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
+annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
+The run-artifact and fairness contract is documented in
+[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
+
+## Verified Saarthi v0.1 baseline
 
 Saarthi is a deterministic, research-oriented autonomous Crazyflie demonstration for NVIDIA Isaac Sim 6.0.1 and Isaac Lab 3.0. It launches a lightweight 3D arena, executes a real finite-state machine, takes off to 2 m, holds, navigates a three-waypoint route, detects and avoids a blocking obstacle without teleportation, resumes the mission, returns home, and lands while logging the complete flight.
 
@@ -114,6 +131,18 @@ Complete headless pipeline (unit tests, simulator smoke, then full mission):
 ```bat
 scripts\run_headless_test.bat
 ```
+
+Explicit v0.1 regression stages (recommended for new evidence):
+
+```bat
+scripts\run_v01_regression.bat pure
+scripts\run_v01_regression.bat smoke
+scripts\run_v01_regression.bat mission --run-id v01_regression
+```
+
+Use `scripts\run_v01_regression.bat all --run-id v01_regression` only when all
+three stages were explicitly requested together. Smoke and full-mission acceptance
+remain distinct integration runs.
 
 The smoke test is bounded and verifies app launch, Crazyflie asset load, pose readback, applied thrust, physics stepping, and clean shutdown. Its latest result is written to `logs\smoke_result.json`.
 

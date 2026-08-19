@@ -1,0 +1,281 @@
+# PRAHARI implementation status
+
+This is the authoritative phase gate for PRAHARI v1.0. A phase is `VERIFIED` only
+when its required code executes and the recorded evidence covers the phase's full
+acceptance scope. Generated logs remain ignored by Git unless explicitly curated.
+
+## Phase 0 — v0.1 regression
+
+- **STATUS:** VERIFIED
+- **FILES:** Existing v0.1 source, tests, launchers, and ignored run artifacts under `logs/`.
+- **COMMANDS:** `scripts\check_environment.bat`; bundled-Python pure pytest command; standalone `scripts\smoke_test.py --viz none`; standalone `scripts\run_demo.py --viz none --run-id prahari_v01_regression`.
+- **TESTS:** 16 pure tests passed, 1 Isaac-marked test deselected; smoke returned `SMOKE_PASS`; full mission returned exit code 0.
+- **MEASUREMENTS:** Isaac Sim `6.0.1-rc.7`; Isaac Lab packages detected; Python 3.12.13; Torch 2.10.0+cu128; RTX 5070 Laptop GPU; mission `COMPLETE` in 26.2 simulated seconds and 1,310 steps; 206.12 steps/s; 4.12× real time; 2,224 MiB GPU memory at summary capture.
+- **FAILURES:** The first sandboxed full-mission attempt could not write Kit user configuration/log locations and produced no mission artifacts despite the shell returning zero.
+- **FIXES:** Re-ran the identical mission outside the workspace sandbox so Kit could use its required per-user paths; required summary and transitions were then produced and inspected.
+- **COMMIT:** Verified commit `92a4d919bda127016ee680d81cea4366b0024755`; annotated tag `saarthi-v0.1-verified`; development branch `prahari-v1`.
+- **REMAINING:** None for the v0.1 gate. Historical ignored logs are supporting local evidence, not versioned research results.
+
+## Phase 1 — project architecture and reproducibility foundation
+
+- **STATUS:** VERIFIED
+- **FILES:** `docs/PRAHARI_STATUS.md`; `docs/REPRODUCIBILITY.md`; updated `README.md`, `docs/ARCHITECTURE.md`, and `docs/ENVIRONMENT.md`; `.codex/config.toml`; `.codex/agents/*.toml`; `src/saarthi/reproducibility/`; `tests/test_reproducibility.py`; `scripts/run_v01_regression.bat`; manifest integration in `scripts/run_demo.py`.
+- **COMMANDS:** `scripts\run_v01_regression.bat pure`; `scripts\run_v01_regression.bat mission --run-id prahari_phase1_manifest`; bundled-Python `py_compile`; bundled-Python `tomllib` parse; strict `load_manifest` readback.
+- **TESTS:** 53 pure tests passed with 1 Isaac-marked test deselected; 37 focused reproducibility tests cover canonical hashing, strict immutable schema validation, denial schedules, safe run IDs, atomic writes, strict loading, and file/checkpoint hashing; all four project-local TOML files parsed; updated mission integration returned exit code 0.
+- **MEASUREMENTS:** Integration reached `COMPLETE` in 26.2 simulated seconds and 1,310 steps with three waypoints, one avoidance cycle, zero collisions, 95.78 steps/s, 1.92× real time, and 2,224 MiB GPU memory at summary capture. Strict readback confirmed the real commit, dirty flag, runtime versions, seed, algorithm/scenario/world, outcome, and sensor/weather/shield hashes.
+- **FAILURES:** The first new launcher invocation forwarded the stage token `mission` to `run_demo.py` because Windows batch `%*` retains original arguments after `shift`; argparse rejected it before Kit launch.
+- **FIXES:** The launcher now forwards only arguments 2–9 to smoke/mission stages. The identical mission then completed and produced a valid atomic manifest. The older environment document's repository state and NumPy/psutil versions were also corrected.
+- **COMMIT:** Milestone subject `prahari: add reproducibility framework` (this phase record is part of that commit; use `git log` for its non-self-referential hash).
+- **REMAINING:** None for the Phase 1 gate. Full experiment-directory orchestration and aggregation remain Phase 12 work.
+
+## Phase 2 — generic automata engine
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending `src/saarthi/automata/`, tests, and documentation.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending the complete DFA/NFA/Mealy/construction/minimization/equivalence/counterexample matrix.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 2 acceptance criteria.
+
+## Phase 3 — safety monitors and runtime shield
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending monitor, safety-game, shield, configuration, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending P1–P8 and PASS/MODIFY/OVERRIDE/FAILSAFE coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 3 acceptance criteria, including deterministic intervention telemetry and counterexample semantics.
+
+## Phase 4 — sensor simulation
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending sensor bus and IMU/flow/range/GNSS models.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending seeded noise, quality degradation, invalidity, latency, dropout, and GNSS-state coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** The v0.1 navigation path uses exact configured obstacle geometry and is not a valid PRAHARI research sensor path.
+- **FIXES:** Pending measurement-driven interfaces.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 4 acceptance criteria and official parameter sources.
+
+## Phase 5 — belief estimator
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending probabilistic estimator, configuration, metrics, plots, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending predict/update, denial growth, flow constraint, restoration, dropout, latency, and finite-output coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 5 acceptance criteria; covariance must arise from estimator mathematics.
+
+## Phase 6 — GNSS denial and fault injection
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending fault schedules, disturbance configuration, integration, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending scheduled/random/intermittent denial and recovery coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 6 acceptance criteria and ground-truth isolation.
+
+## Phase 7 — strong classical baseline
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending uncertainty-aware navigation implementation, tests, configs, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending GPS-denied mission capability and active-localization heuristic coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** The v0.1 classical controller is a flight-plumbing baseline, not the required uncertainty-aware research comparator.
+- **FIXES:** Pending.
+- **COMMIT:** Pending.
+- **REMAINING:** All Phase 7 acceptance criteria.
+
+## Phase 8 — lightweight RL environment
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending vectorized training environment, benchmark tooling, configs, and tests.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending deterministic reset/seed, observation/action, curriculum, and resource-bound coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Benchmark before scaling and preserve the 8 GB GPU constraint.
+
+## Phase 9 — point-estimate RL
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending PPO training/evaluation code, config, checkpoint, metrics, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending smoke training and evaluator compatibility.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Train and evaluate P without covariance/uncertainty magnitude leakage.
+
+## Phase 10 — belief-conditioned RL
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending matched PPO training/evaluation artifacts.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending smoke training, observation ablation, and evaluator compatibility.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Train and evaluate B under a budget matched to P.
+
+## Phase 11 — shielded RL
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending B/BS integration and telemetry.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending identical-checkpoint shield ablation.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Measure safety benefit, interventions, latency, and efficiency cost.
+
+## Phase 12 — experiment framework
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending scenario registry, runner, manifests, aggregation, statistics, plots, and tests.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending matched-seed and aggregation reproducibility.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** C/P/B/BS scenarios S0–S16 and non-cherry-picked evidence pipeline.
+
+## Phase 13 — information-gathering experiment
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending controlled observability world, configs, metrics, and analysis.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending route-choice and measurement integrity checks.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Quantitative C/P/B/BS active-localization comparison.
+
+## Phase 14 — Bennett geospatial environment
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending provider architecture, local fallback, collision proxies, configs, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending alignment and fallback coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** No token, licensed campus asset, or verified installed geospatial integration has yet been established.
+- **FIXES:** Provider/interface and credential-free local fallback remain required.
+- **COMMIT:** Pending.
+- **REMAINING:** Recognizable georeferenced mode or technically documented best-available fallback.
+
+## Phase 15 — live and replayable weather
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending providers, disturbance physics, visual integration, configs, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending deterministic replay, gust, turbulence, wind vector, and fallback behavior.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Physical wind forces plus clearly separated optional visual/live behavior.
+
+## Phase 16 — manual, HOLD, and AUTO flight control
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending shared command API, modes, input mappings, UI integration, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending mode switching, setpoint generation, and no-teleportation coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** DISARMED/MANUAL/HOLD/AUTO/RTL/LAND/FAILSAFE, keyboard, and UI.
+
+## Phase 17 — infrastructure assessment mission
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending mission layer, anomaly interface, reports, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending finding/geotag/report coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Lightweight known/synthetic anomaly workflow and evaluation-only ground truth.
+
+## Phase 18 — HIL transport
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending protocol, transports, bridge, mock FC, tests, and docs.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending version/sequence/timestamp/CRC/stale/timeout/drop/mock coverage.
+- **MEASUREMENTS:** None.
+- **FAILURES:** Real Saarthi H7 hardware connection has not been established.
+- **FIXES:** Implement and verify host bridge with mock FC independently of hardware.
+- **COMMIT:** Pending.
+- **REMAINING:** Host-side HIL acceptance; real HIL remains evidence-dependent.
+
+## Phase 19 — embedded monitor export
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending deterministic C/C++ monitor representation and equivalence harness.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending thousands of randomized Python-versus-embedded traces.
+- **MEASUREMENTS:** None.
+- **FAILURES:** No connected STM32H753 has been established.
+- **FIXES:** Host compile/equivalence/size/latency measurements remain achievable.
+- **COMMIT:** Pending.
+- **REMAINING:** Embedded acceptance without overstating MCU timing.
+
+## Phase 20 — final visual professor demo
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending dashboard, controls, scenario orchestration, launcher, and summary.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending windowed end-to-end acceptance.
+- **MEASUREMENTS:** None.
+- **FAILURES:** The v0.1 primitive arena does not satisfy PRAHARI visual/demo scope.
+- **FIXES:** Pending.
+- **COMMIT:** Pending.
+- **REMAINING:** Complete 27-step story under practical VRAM limits.
+
+## Phase 21 — complete research evaluation
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending final manifests, real logs, aggregates, figures, tables, and adversarial conclusions.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending evaluator and evidence-integrity reruns.
+- **MEASUREMENTS:** None.
+- **FAILURES:** No PRAHARI research result exists yet.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Matched multi-seed evaluation, honest negative results, and publication-quality real-data artifacts.
+
+## Phase 22 — final documentation and reproducibility audit
+
+- **STATUS:** NOT_STARTED
+- **FILES:** Pending final README, technical docs, paper outline, reproduction record, and audit report.
+- **COMMANDS:** Pending.
+- **TESTS:** Pending the complete mandated rerun matrix.
+- **MEASUREMENTS:** None.
+- **FAILURES:** None recorded.
+- **FIXES:** None.
+- **COMMIT:** Pending.
+- **REMAINING:** Independent criterion-by-criterion audit, clean worktree, final commits, and exact commands.

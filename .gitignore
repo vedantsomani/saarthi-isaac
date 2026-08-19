@@ -39,4 +39,14 @@ desktop.ini
 *.engine
 *.mp4
 *.avi
+runs/
+checkpoints/
+wandb/
+tensorboard/
+*.tfevents.*
 
+# Local provider credentials and machine-specific overrides
+.env
+.env.*
+!.env.example
+configs/local/

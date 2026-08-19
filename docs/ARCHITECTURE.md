@@ -1,6 +1,56 @@
-# Architecture
+# PRAHARI architecture
 
-## Design goals
+## Research architecture and trust boundary
+
+PRAHARI extends, rather than replaces, the verified Saarthi v0.1 physical-flight
+baseline. The target execution path is:
+
+```text
+simulated environment + disturbances
+                 |
+              sensors
+                 |
+              estimator
+                 |
+             belief state
+                 |
+       +---------+---------+
+       |         |         |
+ classical   point RL   belief RL
+       +---------+---------+
+                 |
+       proposed navigation intent
+                 |
+          PRAHARI shield
+                 |
+       safe navigation setpoint
+                 |
+     classical inner controller
+                 |
+               PhysX
+                 |
+               drone
+```
+
+Navigation policies may consume simulated sensor messages, estimator outputs, mission
+context, and configured safety context. They must not consume simulator ground-truth
+position during research evaluation. Ground truth is reserved for the simulator,
+fault injector, evaluator, metrics, and visualization/debugging explicitly labeled as
+ground truth. The v0.1 geometric obstacle detector uses configured obstacle geometry;
+it remains valid only as baseline plumbing and must not be used as PRAHARI research
+perception evidence.
+
+The runtime shield owns bounded safety decisions over navigation intent (`vx`, `vy`,
+vertical/altitude rate, yaw rate, and mode intent). It does not command motor PWM.
+The existing deterministic controller continues to produce physical body wrench, and
+PhysX remains the only mechanism for mission movement.
+
+Formal claims apply only to explicit finite abstractions and their documented
+assumptions. Simulator and future HIL results are empirical validation, not guarantees
+for unmodeled dynamics, unknown obstacles, estimator mismatch, arbitrary weather,
+hardware timing, or physical-world perception.
+
+## v0.1 design goals
 
 v0.1 prioritizes deterministic behavior, inspectable state transitions, real PhysX movement, laptop performance, and clean separation between simulator-dependent and simulator-independent code.
 
@@ -78,4 +128,3 @@ This is deliberately simple for v0.1. A raycast or depth-camera implementation c
 - **C — Hybrid:** FSM retains mission/safety authority and delegates selected control states to a learned policy.
 
 No variant-specific dependency is required by the v0.1 baseline.
-

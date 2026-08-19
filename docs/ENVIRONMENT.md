@@ -5,9 +5,10 @@ Last verified: 2026-08-20 (Asia/Calcutta)
 ## Repository
 
 - Workspace: `C:\Users\vedan\Projects\saarthi-isaac`
-- Initial state: empty Git repository containing only `.git`; no commits, remotes, or user files
+- Historical initial state: empty Git repository containing only `.git`; no commits, remotes, or user files
 - Git: `2.55.0.windows.4`
-- Branch: `master` (unborn)
+- Verified baseline: commit `92a4d919bda127016ee680d81cea4366b0024755`, annotated tag `saarthi-v0.1-verified`
+- Active development branch: `prahari-v1`
 
 ## Host
 
@@ -78,6 +79,8 @@ The long-path setting may affect a full Isaac Lab checkout on Windows. The first
 - `isaaclab_physx`: `1.1.3`
 - `isaaclab_tasks`: `1.10.9`
 - `torch`: `2.10.0+cu128`; CUDA available and RTX 5070 Laptop GPU visible
+- Current NumPy: `2.5.2`
+- Current `psutil`: `7.2.2`
 - Stock task registered: `Isaac-Quadcopter-Direct-v0`
 - Stock demo present: `external\IsaacLab\scripts\demos\quadcopter.py`
 

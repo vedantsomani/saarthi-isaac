@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import importlib.metadata as metadata
 import math
 import os
 from pathlib import Path
@@ -33,6 +34,13 @@ from saarthi.config import load_project_config
 from saarthi.control.controller import ControlCommand, GeometricPositionController
 from saarthi.control.waypoint_controller import StabilityGate
 from saarthi.metrics.mission_metrics import MissionMetrics
+from saarthi.reproducibility import (
+    RunManifest,
+    hash_config,
+    utc_now_timestamp,
+    validate_run_id,
+    write_manifest,
+)
 from saarthi.sensors.obstacle_detector import Obstacle, ObstacleDetector
 from saarthi.sim.vehicle import CrazyflieVehicle
 from saarthi.sim.world import SaarthiWorld
@@ -60,12 +68,98 @@ def host_metrics() -> dict[str, float | None]:
     return result
 
 
+def command_output(command: list[str], *, allow_empty: bool = False) -> str:
+    """Return stripped output from a required provenance command."""
+
+    try:
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError(f"provenance command failed: {command[0]}") from error
+    output = result.stdout.strip()
+    if result.returncode != 0 or (not output and not allow_empty):
+        detail = result.stderr.strip() or f"exit code {result.returncode}"
+        raise RuntimeError(f"provenance command failed: {command!r}: {detail}")
+    return output
+
+
+def build_manifest(
+    *,
+    run_id: str,
+    success: bool,
+    failure_reason: str | None,
+    sim_cfg: dict[str, object],
+    mission_cfg: dict[str, object],
+) -> RunManifest:
+    """Build provenance for the preserved deterministic v0.1 baseline run."""
+
+    import torch
+
+    git_commit = command_output(["git", "rev-parse", "HEAD"])
+    git_status = command_output(["git", "status", "--porcelain"], allow_empty=True)
+    git_dirty = bool(git_status)
+    isaac_path = Path(os.environ.get("ISAAC_PATH", r"C:\isaacsim"))
+    isaac_version_path = isaac_path / "VERSION"
+    if not isaac_version_path.is_file():
+        raise RuntimeError(f"Isaac Sim VERSION file not found: {isaac_version_path}")
+    gpu_report = command_output(
+        [
+            "nvidia-smi",
+            "--query-gpu=name,driver_version",
+            "--format=csv,noheader",
+        ]
+    ).splitlines()[0]
+    gpu_parts = [part.strip() for part in gpu_report.split(",", maxsplit=1)]
+    gpu_name = gpu_parts[0]
+    driver = gpu_parts[1] if len(gpu_parts) == 2 else "unavailable"
+    sensor_identity = {
+        "model": "configured_geometric_v01",
+        "obstacles": mission_cfg["obstacles"],
+        "safety_distance": mission_cfg["obstacle_safety_distance"],
+        "corridor_radius": mission_cfg["obstacle_corridor_radius"],
+    }
+    shield_identity = {
+        "runtime_shield": "none",
+        "v01_flight_envelope": sim_cfg["safety"],
+    }
+    return RunManifest(
+        run_id=run_id,
+        timestamp=utc_now_timestamp(),
+        git_commit=git_commit,
+        git_dirty=git_dirty,
+        isaac_sim_version=isaac_version_path.read_text(encoding="utf-8").strip(),
+        isaac_lab_version=metadata.version("isaaclab"),
+        python_version=sys.version.split()[0],
+        torch_version=str(torch.__version__),
+        cuda_version=str(torch.version.cuda or "unavailable"),
+        gpu=gpu_name,
+        driver=driver,
+        algorithm="V01_CLASSICAL_BASELINE",
+        checkpoint_hash=None,
+        scenario="V01_DETERMINISTIC_MISSION",
+        seed=0,
+        sensor_config_hash=hash_config(sensor_identity),
+        weather_config_hash=hash_config({"provider": "none"}),
+        shield_config_hash=hash_config(shield_identity),
+        denial_schedule=(),
+        world="V01_PRIMITIVE_ARENA",
+        success=success,
+        failure_reason=failure_reason,
+    )
+
+
 def main() -> int:
     config = load_project_config(ROOT)
     sim_cfg, mission_cfg, vehicle_cfg = config["simulation"], config["mission"], config["vehicle"]
     if args.max_sim_time is not None:
         sim_cfg["max_sim_time"] = args.max_sim_time
-    run_id = args.run_id or datetime.now().strftime("mission_%Y%m%d_%H%M%S")
+    run_id = validate_run_id(args.run_id or datetime.now().strftime("mission_%Y%m%d_%H%M%S"))
 
     mission = MissionManager(
         [Waypoint(item["name"], vector(item["position"]), float(item["tolerance"])) for item in mission_cfg["waypoints"]],
@@ -120,6 +214,7 @@ def main() -> int:
     takeoff_gate = StabilityGate(0.35, float(mission_cfg["position_tolerance"]), float(mission_cfg["speed_tolerance"]))
     start_wall = time.perf_counter()
     start_process_cpu = time.process_time()
+    failure_reason: str | None = None
 
     with TelemetryLogger(ROOT / "logs", run_id) as logger:
         def on_transition(record: object) -> None:
@@ -241,7 +336,9 @@ def main() -> int:
                 world.sim.step()
                 vehicle.update(dt)
                 sim_time += dt
-        except Exception:
+        except Exception as error:
+            error_text = " ".join(str(error).split()) or "no exception message"
+            failure_reason = f"{type(error).__name__}: {error_text}"[:2048]
             state = vehicle.read_state()
             transition(Event.UNSAFE_CONDITION, state)
             raise
@@ -254,6 +351,16 @@ def main() -> int:
                 and metrics.collision_count == 0
                 and mission.complete
             )
+            if not success and failure_reason is None:
+                failure_reason = f"mission ended in {fsm.state.value}"
+            manifest = build_manifest(
+                run_id=run_id,
+                success=success,
+                failure_reason=failure_reason,
+                sim_cfg=sim_cfg,
+                mission_cfg=mission_cfg,
+            )
+            manifest_path = write_manifest(manifest, ROOT / "logs" / run_id)
             summary = metrics.summary(success, sim_time, wall_time)
             summary.update({
                 "run_id": run_id,
@@ -263,6 +370,7 @@ def main() -> int:
                 "waypoints_reached": mission.reached,
                 "telemetry_csv": str(logger.telemetry_path),
                 "transitions_csv": str(logger.transitions_path),
+                "manifest_json": str(manifest_path),
                 "process_cpu_time_s": process_cpu_time,
                 "average_host_cpu_utilization_percent": (
                     100.0 * process_cpu_time / (wall_time * (os.cpu_count() or 1)) if wall_time > 0 else 0.0
