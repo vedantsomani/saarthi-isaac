@@ -30,15 +30,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 2 — generic automata engine
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending `src/saarthi/automata/`, tests, and documentation.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending the complete DFA/NFA/Mealy/construction/minimization/equivalence/counterexample matrix.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** All Phase 2 acceptance criteria.
+- **STATUS:** VERIFIED
+- **FILES:** `src/saarthi/automata/{machine,dfa,nfa,mealy,constructions,minimization,product,equivalence,counterexample,monitor,safety_game}.py`; public package exports; `tests/automata/`; updated `docs/AUTOMATA.md`.
+- **COMMANDS:** Bundled-Python `pytest -q tests\automata`; full `scripts\run_v01_regression.bat pure`; bundled-Python `compileall`.
+- **TESTS:** 56 focused automata tests passed. Coverage includes DFA/NFA, epsilon cycles and final-symbol closure, subset construction, reachability/unreachability/dead states, totalization, complement/union/intersection/product, minimization, equivalence, shortest counterexamples, Mealy outputs, serialization/custom codecs, monitor behavior, safety-game fixed points/cascades, deterministic seeded property matrices, and cross-process hash-seed ordering.
+- **MEASUREMENTS:** Focused suite completed in 0.36 s. Seeded checks covered 40 paired random DFAs and 50 random epsilon-NFAs over every word through length four; an independent read-only review additionally exhaustively checked all 324 two-state/two-symbol partial DFAs through length four.
+- **FAILURES:** Independent review found no core language/fixed-point error but found codec collisions, epsilon-null ambiguity, lack of default JSON closure for tuple/frozenset constructed states, hash-seed-sensitive fallback ordering, and constructor/deserializer disagreement for non-boolean `require_total`.
+- **FIXES:** Serialization now rejects non-injective codecs and epsilon collisions; the default tagged codec round-trips product/subset/minimized/dead states; structural ordering covers tuple/frozenset/bytes/enums/dataclasses; safety policies use the same stable key; DFA/Mealy require exact booleans. Reviewer-requested regression tests were added.
+- **COMMIT:** Milestone subject `prahari: add generic automata engine` (use `git log` for the commit hash).
+- **REMAINING:** None for the generic Phase 2 gate. PRAHARI property-specific monitors and bounded navigation-intent shielding remain Phase 3.
 
 ## Phase 3 — safety monitors and runtime shield
 

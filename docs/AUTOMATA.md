@@ -1,4 +1,56 @@
-# Formal Flight Automaton
+# PRAHARI automata engine and flight machine
+
+## Generic engine
+
+`src/saarthi/automata/` is simulator-independent and imports neither Isaac Lab nor
+Omniverse. It provides:
+
+- validated partial or total DFAs, deterministic execution traces, reachability,
+  unreachable-state detection, and language-dead-state detection;
+- epsilon-NFAs, epsilon closure, nondeterministic execution, and total subset
+  construction;
+- totalization, complement, union, intersection, difference, and reachable
+  synchronous products over the union alphabet;
+- reachable-state partition-refinement minimization;
+- equivalence checking and a breadth-first shortest distinguishing word;
+- output-producing Mealy machines;
+- strict versioned serialization with tagged tuple/frozenset/generated-dead-state
+  codecs and collision detection;
+- executable DFA safety monitors and a greatest-fixed-point finite safety-game
+  solver.
+
+The in-memory representation accepts generic hashable states and symbols. `None` is
+reserved as the NFA epsilon marker and therefore is not an alphabet symbol. The
+default JSON codec supports finite scalars plus the tuple/frozenset states produced by
+product, subset, completion, and minimization. Other application-specific values must
+use explicit injective codecs. Operations that must choose a canonical order support
+scalars, tuples, frozensets, bytes, enums, and frozen dataclasses; they reject opaque
+objects with address- or hash-seed-dependent representations instead of producing a
+non-reproducible witness or policy order.
+
+Partial DFA semantics are deliberate: direct execution raises on an undefined
+transition, while language membership treats the undefined path as rejection. All
+language complement/product/equivalence/minimization operations totalize first, so
+their formal language semantics do not silently flip missing transitions.
+
+For a Mealy machine,
+
+\[
+\delta: Q \times \Sigma \rightarrow Q,
+\qquad
+\lambda: Q \times \Sigma \rightarrow \Lambda.
+\]
+
+The mission controller is output-producing in deployment because each accepted event
+also selects mission/control behavior. It is therefore naturally modeled as a Mealy
+machine. Its underlying transition structure can be analyzed as a DFA when outputs
+are ignored.
+
+The seeded property tests exercise randomly generated total DFAs and epsilon-NFAs in
+addition to explicit edge cases. They compare construction results exhaustively over
+bounded words and repeat witness ordering under different `PYTHONHASHSEED` values.
+
+## Executable v0.1 flight automaton
 
 The implemented mission controller is the deterministic finite automaton
 
@@ -70,4 +122,3 @@ LAND --ground_contact--> COMPLETE
 ## Traceability
 
 Every successful transition creates a `TransitionRecord` containing simulation timestamp, previous state, event, next state, position, and velocity. Records are written immediately to `<run_id>_transitions.csv`. The acceptance trace contains nine transitions, including the avoidance cycle, and terminates at `COMPLETE`.
-
