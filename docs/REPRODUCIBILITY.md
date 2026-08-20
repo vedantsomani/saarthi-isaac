@@ -51,9 +51,14 @@ so an interrupted write does not leave a valid-looking partial JSON document.
   targets unless that factor is the explicit independent variable.
 - P and B use matched network capacity and training budget wherever feasible. The
   direct B/BS ablation uses the same belief-policy checkpoint.
-- Simulator ground truth is excluded from navigation-policy inputs. It remains
-  available to the simulator, evaluator, metrics, fault injector, and explicitly
-  labeled debugging/visualization.
+- Simulator ground truth is excluded from navigation-policy inputs and the fault
+  injector. It remains available to the simulator, evaluator, metrics, and explicitly
+  labeled debugging/visualization. Fault injection operates on typed measurements;
+  during GNSS denial only the evaluator retains truth access outside simulation.
+- The manifest denial schedule is the coalesced union of upstream GNSS denial/dropout
+  and the injected fault plan. Canonical fault-plan JSON plus plan/configuration hashes
+  remain run provenance even though the current manifest schema has no dedicated
+  fault-plan hash field.
 - Failed and `FAILSAFE` runs remain in aggregates. Checkpoints and seeds are not
   selected because a trajectory looks compelling.
 - Development begins at 10 paired trials per condition. Final evaluation targets at

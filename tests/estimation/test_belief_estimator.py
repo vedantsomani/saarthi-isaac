@@ -80,6 +80,21 @@ def test_covariance_stays_symmetric_and_grows_through_gnss_denial() -> None:
     assert estimator.metrics.dropout_count == 1
 
 
+def test_recovering_gnss_is_a_distinct_payload_free_dropout() -> None:
+    estimator = BeliefEstimator(config(reorder_lag_s=0.0))
+    recovering = GnssSample(
+        1.0,
+        None,
+        None,
+        GnssState.RECOVERING,
+        False,
+        0.0,
+    )
+    estimator.ingest(deliver(recovering))
+    estimator.flush()
+    assert estimator.metrics.dropout_count == 1
+
+
 def test_flow_constrains_horizontal_velocity_in_transformed_enu_frame() -> None:
     estimator = BeliefEstimator(config(optical_flow_velocity_std_mps=0.01))
     # 90 degree ENU yaw maps body forward to ENU north.

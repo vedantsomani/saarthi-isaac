@@ -47,7 +47,7 @@ semidefinite, not fabricated from a confidence heuristic.
 ## Measurement updates
 
 - AVAILABLE/DEGRADED GNSS updates three position and three velocity components.
-  DENIED or invalid GNSS carries no values and produces no update.
+  DENIED, RECOVERING, or invalid GNSS carries no values and produces no update.
 - Processed optical flow constrains the measured body forward/left projections
   of ENU velocity through the attitude rotation. It does not invent a missing
   body-up measurement under roll or pitch.

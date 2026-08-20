@@ -48,10 +48,11 @@ is clipped to reportable bounds; dropout or out-of-range truth yields no distanc
 
 ### GNSS
 
-`GnssSensor` has explicit `AVAILABLE`, `DEGRADED`, and `DENIED` states. Degraded state
-multiplies configured position/velocity noise and lowers quality. DENIED and dropout
-samples contain neither position nor velocity, preventing a ground-truth side channel.
-State and dropout schedules use half-open intervals `[start_s, end_s)`.
+`GnssSensor` has explicit `AVAILABLE`, `DEGRADED`, `DENIED`, and `RECOVERING` states.
+Degraded state multiplies configured position/velocity noise and lowers quality.
+DENIED, RECOVERING, and dropout samples contain neither position nor velocity,
+preventing a ground-truth side channel. State and dropout schedules use half-open
+intervals `[start_s, end_s)`.
 
 ## Reproducibility contract
 

@@ -1,0 +1,26 @@
+seed: 617
+horizon_s: 90.0
+recovery_delay_s: 1.0
+scheduled:
+  - start_s: 12.0
+    end_s: 18.0
+    state: DENIED
+    priority: 30
+random:
+  - start_s: 28.0
+    end_s: 44.0
+    duration_s: 2.0
+    count: 2
+    state: DEGRADED
+    priority: 20
+intermittent:
+  - start_s: 55.0
+    end_s: 67.0
+    on_s: 1.5
+    off_s: 2.5
+    state: DENIED
+    priority: 10
+degraded_noise:
+  position_sigma_m: 0.8
+  velocity_sigma_mps: 0.15
+  quality_scale: 0.55

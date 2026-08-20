@@ -162,14 +162,19 @@ def test_gnss_states_and_denial_do_not_leak_position() -> None:
             state_intervals=(
                 GnssStateInterval(1.0, 2.0, GnssState.DEGRADED),
                 GnssStateInterval(2.0, 3.0, GnssState.DENIED),
+                GnssStateInterval(3.0, 4.0, GnssState.RECOVERING),
             ),
         )
     )
-    available, degraded, denied = (sensor.measure(truth(time)) for time in (0.0, 1.5, 2.5))
+    available, degraded, denied, recovering = (
+        sensor.measure(truth(time)) for time in (0.0, 1.5, 2.5, 3.5)
+    )
     assert available.state is GnssState.AVAILABLE and available.position_enu_m == (1.0, 2.0, 1.0)
     assert degraded.state is GnssState.DEGRADED and degraded.valid and degraded.quality < 1.0
     assert denied.state is GnssState.DENIED and not denied.valid
     assert denied.position_enu_m is None and denied.velocity_enu_mps is None
+    assert recovering.state is GnssState.RECOVERING and not recovering.valid
+    assert recovering.position_enu_m is None and recovering.velocity_enu_mps is None
 
 
 def test_different_sensor_seeds_produce_different_noise() -> None:

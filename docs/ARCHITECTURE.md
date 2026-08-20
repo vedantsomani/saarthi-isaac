@@ -35,8 +35,9 @@ simulated environment + disturbances
 Navigation policies may consume simulated sensor messages, estimator outputs, mission
 context, and configured safety context. They must not consume simulator ground-truth
 position during research evaluation. Ground truth is reserved for the simulator,
-fault injector, evaluator, metrics, and visualization/debugging explicitly labeled as
-ground truth. The v0.1 geometric obstacle detector uses configured obstacle geometry;
+evaluator, metrics, and visualization/debugging explicitly labeled as ground truth.
+The GNSS fault injector consumes only typed sensor measurements and cannot read truth.
+The v0.1 geometric obstacle detector uses configured obstacle geometry;
 it remains valid only as baseline plumbing and must not be used as PRAHARI research
 perception evidence.
 
@@ -115,6 +116,13 @@ full covariance, position-covariance trace, and shield-compatible estimator heal
 Its bounded fixed-lag queue orders acquisition times without applying measurements
 retrospectively. Detailed assumptions and claim boundaries are in `SENSORS.md` and
 `ESTIMATION.md`.
+
+The Phase 6 `GnssFaultInjector` sits after GNSS measurement generation and before the
+estimator. It applies a finite hashed plan without accepting `SensorTruth`, records an
+immutable decision for every accepted acquisition, and strips numeric payloads during
+denial/recovery. Effective manifest denial is the union of upstream Phase 4 GNSS
+denial and the injected plan. Detailed resolution, replay, and claim boundaries are
+in `FAULT_INJECTION.md`.
 
 ### Obstacle event
 

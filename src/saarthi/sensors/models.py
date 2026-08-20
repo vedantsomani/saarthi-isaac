@@ -209,11 +209,12 @@ class GnssState(str, Enum):
     AVAILABLE = "AVAILABLE"
     DEGRADED = "DEGRADED"
     DENIED = "DENIED"
+    RECOVERING = "RECOVERING"
 
 
 @dataclass(frozen=True, slots=True)
 class GnssSample:
-    """Timestamped ENU GNSS reading. DENIED samples deliberately carry no position."""
+    """Timestamped ENU GNSS reading with payload-free unavailable states."""
 
     timestamp_s: float
     position_enu_m: Vector3 | None
@@ -241,9 +242,11 @@ class GnssSample:
         has_velocity = self.velocity_enu_mps is not None
         has_all_values = has_position and has_velocity
         has_any_value = has_position or has_velocity
-        if self.state is GnssState.DENIED:
+        if self.state in (GnssState.DENIED, GnssState.RECOVERING):
             if self.valid or has_any_value or self.quality != 0.0:
-                raise ValueError("DENIED GNSS must be invalid, zero-quality, and carry no values")
+                raise ValueError(
+                    "unavailable GNSS must be invalid, zero-quality, and carry no values"
+                )
         elif self.valid:
             if not has_all_values:
                 raise ValueError("valid GNSS samples require position and velocity")
@@ -711,7 +714,7 @@ class GnssSensor(_PeriodicSensor):
             )
             for index in range(3)
         )
-        if state is GnssState.DENIED:
+        if state in (GnssState.DENIED, GnssState.RECOVERING):
             return GnssSample(truth.timestamp_s, None, None, state, False, 0.0)
         quality = self.config.degraded_quality if state is GnssState.DEGRADED else 1.0
         return GnssSample(truth.timestamp_s, position, velocity, state, True, quality)

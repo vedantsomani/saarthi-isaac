@@ -15,6 +15,8 @@ The arena, vehicle asset, physics timestep, waypoint definitions, safety envelop
 1. Run the stock simulator smoke test after environment changes.
 2. Run unit tests before every experiment batch.
 3. Record the Git commit, Isaac Sim build, Isaac Lab revision, driver, GPU, YAML configs, controller/policy identifier, and random seed.
+   GNSS-fault runs also retain canonical realized-plan JSON, its plan/config hashes,
+   and the merged effective denial schedule.
 4. Execute at least 30 missions per condition for statistical comparison; use paired seeds across A/B/C.
 5. Retain failed and `FAILSAFE` runs.
 6. Report mean, standard deviation, median, 95% confidence interval, and per-seed outcomes.
@@ -63,4 +65,3 @@ Add one perturbation family at a time before factorial combinations:
 ## v0.1 reference
 
 Final acceptance runs 3–5 were deterministic and identical in path/error statistics: success 100%, collisions 0, waypoint rate 100%, mission time 26.2 s, nine transitions, and trajectory RMSE 1.4154 m. These runs validate system plumbing, not statistical robustness; perturbations and randomized trials are future work.
-

@@ -319,8 +319,16 @@ class BeliefEstimator:
 
         self._propagate(timestamp_s, self._force_body, self._orientation)
         if type(sample) is GnssSample:
-            if not sample.valid or sample.state is GnssState.DENIED:
-                reason = "denied" if sample.state is GnssState.DENIED else "invalid"
+            if not sample.valid or sample.state in (
+                GnssState.DENIED,
+                GnssState.RECOVERING,
+            ):
+                reason = (
+                    sample.state.value.lower()
+                    if sample.state
+                    in (GnssState.DENIED, GnssState.RECOVERING)
+                    else "invalid"
+                )
                 self._record_dropout(timestamp_s, "gnss", reason)
                 return
             assert sample.position_enu_m is not None

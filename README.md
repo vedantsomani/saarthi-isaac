@@ -9,8 +9,8 @@ shield reduces modeled safety violations at an acceptable efficiency cost.
 
 The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verified
 evidence covers the preserved deterministic Saarthi v0.1 flight baseline plus the
-PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor, and
-translational belief-estimation foundations;
+PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor,
+translational belief-estimation, and GNSS fault-injection foundations;
 phase-by-phase implementation evidence and open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
@@ -25,6 +25,8 @@ The research measurement boundary and sensor-source provenance are documented in
 [`docs/SENSORS.md`](docs/SENSORS.md).
 The translational belief, covariance, timing, and evaluator boundary are documented
 in [`docs/ESTIMATION.md`](docs/ESTIMATION.md).
+The deterministic measurement-boundary fault, replay, audit, and manifest semantics
+are documented in [`docs/FAULT_INJECTION.md`](docs/FAULT_INJECTION.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -165,6 +167,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\shield\default.yaml`: P1-P8 thresholds, finite horizon, geofence, and mode relation
 - `configs\sensors\default.yaml`: seeded IMU/flow/range/GNSS rates, noise, latency, and schedules
 - `configs\estimator\default.yaml`: translational state, covariance/noise, gating, reorder lag, and health thresholds
+- `configs\faults\default.yaml`: seeded GNSS faults, recovery delay, and degraded noise
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 
