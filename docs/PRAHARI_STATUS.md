@@ -90,15 +90,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 7 — strong classical baseline
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending uncertainty-aware navigation implementation, tests, configs, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending GPS-denied mission capability and active-localization heuristic coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** The v0.1 classical controller is a flight-plumbing baseline, not the required uncertainty-aware research comparator.
-- **FIXES:** Pending.
+- **STATUS:** VERIFIED
+- **FILES:** `configs/navigation/classical.yaml`; `src/saarthi/navigation/{adapter,config,metrics,models,planner}.py`; package exports; `tests/navigation/`; `docs/CLASSICAL_BASELINE.md`; updated architecture, experiment vocabulary, README, and status evidence.
+- **COMMANDS:** Bundled-Python `pytest -q tests\navigation`; bundled-Python cross-interface pytest over navigation/faults/sensors/estimation/shield/obstacle compatibility; bundled-Python `pytest -q tests -m 'not isaacsim'`; bundled-Python `compileall`; deterministic 10,000-decision obstacle/observability benchmark; deterministic denied-GNSS kinematic rollout; `git diff --check`; independent read-only adversarial review.
+- **TESTS:** 30 focused navigation tests passed; 195 navigation/fault/sensor/estimator/shield/obstacle compatibility tests passed; the complete pure gate passed 306 tests with 1 Isaac-marked test deselected. Coverage includes exact four-term cost arithmetic, nominal progress, continuous uncertainty/all-axis scaling, real motion floor, HOLD/FAILSAFE/staleness/timestamp boundaries, DENIED/RECOVERING support gates, usable range, active-localization route choice, swept collision/tangency, stable ties, bounded environments, strict YAML/config/geometry, immutable audit invariants, numeric overflow atomicity, deterministic denied rollout, truth-dependency scan, and composition with the unchanged geometric controller.
+- **MEASUREMENTS:** The evaluator-only denied-GNSS rollout reached a 4 m target in 83 decisions / 8.2 simulated seconds with 0.1121 m terminal error: 82 AUTO, 1 terminal HOLD, and 0 FAILSAFE decisions. A 10,000-decision benchmark with 14 candidates, one detected obstacle, and one observability region completed in 2.666634 s (about 3,750 decisions/s) with exact-equal output on every replay. These are pure high-level software measurements, not estimator, perception, or PhysX accuracy evidence.
+- **FAILURES:** The v0.1 controller/FSM was only flight plumbing, not the required comparator. Independent review then found ambiguous forged audits, unbounded environment work, incomplete representability checks, vertical speed bypassing uncertainty/denial scaling, one-ULP future observations, a mislabeled avoidance metric, a cost structure that favored slow candidates, overflow that could clamp to false minimum uncertainty, an implicit obstacle frame, a missing controller bridge, and an unsafe adapter that collapsed FAILSAFE into HOLD.
+- **FIXES:** C now uses a bounded measurement-only candidate planner with an actual auditable four-term objective, remaining-route progress cost, uncertainty-dependent all-axis speed, conservative support gates, swept obstacle risk, and route-changing observability priors. Public inputs/audits and every derived numeric path are strictly staged and checked. Obstacle products are explicitly estimator-derived ENU inputs shared across policies. The common adapter composes AUTO and zero HOLD with the unchanged controller while preserving FAILSAFE and all other FSM modes for dedicated executors. Independent final re-review found no remaining Phase 7 semantic defect.
 - **COMMIT:** Pending.
-- **REMAINING:** All Phase 7 acceptance criteria.
+- **REMAINING:** None for the Phase 7 pure high-level comparator gate. Closed-loop estimator/shield/controller/PhysX mission evidence remains explicitly in later integration and experiment phases.
 
 ## Phase 8 — lightweight RL environment
 

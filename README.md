@@ -10,7 +10,8 @@ shield reduces modeled safety violations at an acceptable efficiency cost.
 The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verified
 evidence covers the preserved deterministic Saarthi v0.1 flight baseline plus the
 PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor,
-translational belief-estimation, and GNSS fault-injection foundations;
+translational belief-estimation, GNSS fault-injection, and strong uncertainty-aware
+classical-navigation foundations;
 phase-by-phase implementation evidence and open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
@@ -27,6 +28,9 @@ The translational belief, covariance, timing, and evaluator boundary are documen
 in [`docs/ESTIMATION.md`](docs/ESTIMATION.md).
 The deterministic measurement-boundary fault, replay, audit, and manifest semantics
 are documented in [`docs/FAULT_INJECTION.md`](docs/FAULT_INJECTION.md).
+The strong classical comparator, its four-term objective, truth boundary, denial
+behavior, and controller bridge are documented in
+[`docs/CLASSICAL_BASELINE.md`](docs/CLASSICAL_BASELINE.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -168,6 +172,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\sensors\default.yaml`: seeded IMU/flow/range/GNSS rates, noise, latency, and schedules
 - `configs\estimator\default.yaml`: translational state, covariance/noise, gating, reorder lag, and health thresholds
 - `configs\faults\default.yaml`: seeded GNSS faults, recovery delay, and degraded noise
+- `configs\navigation\classical.yaml`: uncertainty-aware local planning, fallback, obstacle, and objective parameters
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 
@@ -187,4 +192,8 @@ All distances use metres, time uses seconds, forces use newtons, and moments use
 
 ## Scope and extension points
 
-The `GeometricPositionController` can later be replaced by an RL policy while retaining the vehicle command and telemetry interfaces. A hybrid policy can supply local actions only in selected FSM states. Future perturbations and comparison methodology are defined in [Experiments](docs/EXPERIMENTS.md).
+The validated `GeometricPositionController` remains the common inner controller.
+Classical and learned variants replace only the high-level navigation provider and
+emit bounded intents/setpoints above it; learned motor or attitude control is outside
+the PRAHARI comparison. Future perturbations and comparison methodology are defined
+in [Experiments](docs/EXPERIMENTS.md).

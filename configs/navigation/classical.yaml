@@ -1,0 +1,42 @@
+# Phase 7 deterministic uncertainty-aware local planner (ENU, SI units).
+max_horizontal_speed_mps: 1.2
+max_vertical_speed_mps: 0.5
+minimum_motion_speed_mps: 0.12
+nominal_covariance_trace_m2: 0.25
+hold_covariance_trace_m2: 4.0
+failsafe_covariance_trace_m2: 16.0
+denied_covariance_limit_m2: 2.0
+degraded_health_speed_scale: 0.65
+degraded_gnss_speed_scale: 0.75
+denied_speed_scale: 0.55
+flow_min_quality: 0.30
+range_min_m: 0.15
+range_max_m: 3.5
+observation_max_age_s: 0.25
+planning_horizon_s: 1.5
+# Stable order is the deterministic tie-break order: straight, then left/right.
+candidate_heading_offsets_rad:
+  - 0.0
+  - -0.5235987755982988
+  - 0.5235987755982988
+  - -1.0471975511965976
+  - 1.0471975511965976
+  - -1.5707963267948966
+  - 1.5707963267948966
+candidate_speed_scales: [1.0, 0.65]
+max_obstacles: 64
+max_localization_regions: 32
+vehicle_radius_m: 0.10
+collision_margin_m: 0.25
+obstacle_influence_m: 1.0
+maximum_collision_risk: 100.0
+uncertainty_growth_m2_per_s: 0.14
+flow_uncertainty_reduction_m2_per_s: 0.10
+range_uncertainty_reduction_m2_per_s: 0.06
+active_localization_reduction_m2: 1.0
+minimum_predicted_uncertainty_m2: 0.01
+waypoint_tolerance_m: 0.12
+weight_path: 1.0
+weight_uncertainty: 2.0
+weight_obstacle: 8.0
+weight_control: 0.15

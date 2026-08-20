@@ -124,6 +124,23 @@ denial/recovery. Effective manifest denial is the union of upstream Phase 4 GNSS
 denial and the injected plan. Detailed resolution, replay, and claim boundaries are
 in `FAULT_INJECTION.md`.
 
+### Strong classical navigation
+
+The Phase 7 `ClassicalPlanner` is algorithm **C**, the strong classical research
+comparator. It consumes only the Phase 5 `BeliefState`, measurement-derived
+`NavigationObservation`, explicit ENU map priors, the mission target, and an optional
+previous intent. A bounded deterministic candidate grid evaluates the required path
+length, predicted localization uncertainty, swept collision risk, and control-effort
+terms. Uncertainty scales all-axis motion; unavailable GNSS permits continuation only
+with usable optical flow, range, and covariance. Route-specific observability priors
+can produce an auditable active-localization detour.
+
+The shared `intent_to_position_setpoint` bridge feeds bounded AUTO/HOLD decisions to
+the unchanged `GeometricPositionController`. FAILSAFE and other FSM modes remain
+distinct executor paths. This pure composition does not itself prove closed-loop
+PhysX behavior; later runner/demo phases provide that evidence. The exact trust and
+claim boundary is in `CLASSICAL_BASELINE.md`.
+
 ### Obstacle event
 
 `ObstacleDetector` is a deterministic geometric proximity sensor. It projects configured obstacles into the current forward corridor. At the configured safety distance it generates an avoidance waypoint on the left side of the blocking obstacle. The controller physically flies to that waypoint; reaching it emits `path_clear` and restores the interrupted mission target.
@@ -141,10 +158,15 @@ This is deliberately simple for v0.1. A raycast or depth-camera implementation c
 3. The runner samples state, evaluates safety/FSM events, selects a target, computes a bounded command, logs telemetry, applies the command, steps physics, and updates articulation buffers.
 4. On `COMPLETE`, `FAILSAFE`, or maximum mission time, summary files are flushed and `SimulationApp.close()` performs normal shutdown.
 
-## Research variants
+## PRAHARI research variants
 
-- **A — Classical:** current controller + FSM.
-- **B — Learned:** policy implements the command provider while preserving arena, vehicle, metrics, and safety interfaces.
-- **C — Hybrid:** FSM retains mission/safety authority and delegates selected control states to a learned policy.
+- **C — Classical:** the Phase 7 uncertainty-aware local planner.
+- **P — Point RL:** PPO receives point-estimate navigation observations without covariance magnitude.
+- **B — Belief RL:** matched PPO additionally receives the declared covariance/health features.
+- **BS — Belief RL + shield:** the identical B checkpoint is passed through the PRAHARI runtime shield.
+- **CS — Classical + shield (optional):** C through the same shield, used only when measuring policy-independent shield effects.
 
-No variant-specific dependency is required by the v0.1 baseline.
+All research variants share sensor/fault scenarios, estimator, mission target,
+high-level action bounds, intent-to-setpoint semantics, inner controller, physics, and
+evaluation seeds unless a declared ablation changes one item. The preserved v0.1
+controller/FSM run remains plumbing evidence, not algorithm C.
