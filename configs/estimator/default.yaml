@@ -1,0 +1,25 @@
+# Phase 5 translational belief estimator. ENU state, SI units, flat-ground range assumption.
+initial_position_enu_m: [0.0, 0.0, 0.0]
+initial_velocity_enu_mps: [0.0, 0.0, 0.0]
+initial_covariance:
+  - [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  - [0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+initial_timestamp_s: 0.0
+gravity_mps2: 9.80665
+acceleration_process_noise_std_mps2_sqrt_hz: 0.15
+gnss_position_std_m: [0.8, 0.8, 1.2]
+gnss_velocity_std_mps: [0.08, 0.08, 0.12]
+gnss_degraded_variance_multiplier: 16.0
+optical_flow_velocity_std_mps: 0.06
+range_altitude_std_m: 0.05
+minimum_quality: 0.05
+innovation_gate_nis: 16.0
+# Fixed acquisition-time reorder watermark. It must cover declared sensor latency.
+reorder_lag_s: 0.15
+health_degraded_trace_m2: 4.0
+health_poor_trace_m2: 16.0
+health_critical_trace_m2: 64.0

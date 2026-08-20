@@ -97,7 +97,7 @@ class SensorTruth:
             vector3(self.acceleration_enu_mps2, "acceleration_enu_mps2"),
         )
         quaternion = _vector(self.orientation_enu_from_body, 4, "orientation_enu_from_body")
-        if sum(component * component for component in quaternion) < 1e-18:
+        if math.hypot(*quaternion) == 0.0:
             raise ValueError("orientation_enu_from_body must be non-zero")
         object.__setattr__(self, "orientation_enu_from_body", quaternion)
         object.__setattr__(
@@ -148,9 +148,10 @@ class ImuSample:
                 self.angular_velocity_body_radps, "angular_velocity_body_radps"
             ),
         )
-        if self.valid != (
-            self.acceleration_body_mps2 is not None
-            and self.angular_velocity_body_radps is not None
+        has_acceleration = self.acceleration_body_mps2 is not None
+        has_angular_velocity = self.angular_velocity_body_radps is not None
+        if (self.valid and not (has_acceleration and has_angular_velocity)) or (
+            not self.valid and (has_acceleration or has_angular_velocity)
         ):
             raise ValueError(
                 "valid IMU samples require both values; invalid samples require neither"
@@ -236,14 +237,17 @@ class GnssSample:
             "velocity_enu_mps",
             _optional_vector3(self.velocity_enu_mps, "velocity_enu_mps"),
         )
-        has_values = self.position_enu_m is not None and self.velocity_enu_mps is not None
+        has_position = self.position_enu_m is not None
+        has_velocity = self.velocity_enu_mps is not None
+        has_all_values = has_position and has_velocity
+        has_any_value = has_position or has_velocity
         if self.state is GnssState.DENIED:
-            if self.valid or has_values or self.quality != 0.0:
+            if self.valid or has_any_value or self.quality != 0.0:
                 raise ValueError("DENIED GNSS must be invalid, zero-quality, and carry no values")
         elif self.valid:
-            if not has_values:
+            if not has_all_values:
                 raise ValueError("valid GNSS samples require position and velocity")
-        elif has_values or self.quality != 0.0:
+        elif has_any_value or self.quality != 0.0:
             raise ValueError("invalid GNSS samples require no values and zero quality")
 
 
@@ -498,7 +502,7 @@ class _PeriodicSensor:
 
 def _world_to_body(vector: Vector3, quaternion: Quaternion) -> Vector3:
     w, x, y, z = quaternion
-    scale = math.sqrt(w * w + x * x + y * y + z * z)
+    scale = math.hypot(w, x, y, z)
     w, x, y, z = w / scale, x / scale, y / scale, z / scale
     # Rows of R_world_from_body; multiply by its transpose.
     matrix = (

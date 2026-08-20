@@ -8,10 +8,12 @@ import pytest
 from saarthi.sensors import (
     DropoutSchedule,
     GnssConfig,
+    GnssSample,
     GnssSensor,
     GnssState,
     GnssStateInterval,
     ImuConfig,
+    ImuSample,
     ImuSensor,
     OpticalFlowConfig,
     OpticalFlowSensor,
@@ -69,9 +71,17 @@ def test_imu_free_fall_and_scaled_yaw_quaternion_frames() -> None:
             orientation_enu_from_body=(math.sqrt(2.0), 0.0, 0.0, math.sqrt(2.0)),
         )
     )
+    huge_yawed = sensor.measure(
+        truth(
+            0.2,
+            acceleration_enu_mps2=(1.0, 0.0, -9.80665),
+            orientation_enu_from_body=(1e308, 0.0, 0.0, 1e308),
+        )
+    )
 
     assert free_fall.acceleration_body_mps2 == pytest.approx((0.0, 0.0, 0.0))
     assert yawed.acceleration_body_mps2 == pytest.approx((0.0, -1.0, 0.0))
+    assert huge_yawed.acceleration_body_mps2 == pytest.approx((0.0, -1.0, 0.0))
 
 
 def test_explicit_dropout_schedule_returns_invalid_without_values() -> None:
@@ -80,6 +90,29 @@ def test_explicit_dropout_schedule_returns_invalid_without_values() -> None:
     assert not sample.valid
     assert sample.acceleration_body_mps2 is None
     assert sample.quality == 0.0
+
+
+def test_invalid_messages_reject_partial_measurement_side_channels() -> None:
+    with pytest.raises(ValueError, match="invalid samples require neither"):
+        ImuSample(0.0, (1.0, 2.0, 3.0), None, False, 0.0)
+    with pytest.raises(ValueError, match="carry no values"):
+        GnssSample(
+            0.0,
+            (1.0, 2.0, 3.0),
+            None,
+            GnssState.DENIED,
+            False,
+            0.0,
+        )
+    with pytest.raises(ValueError, match="require no values"):
+        GnssSample(
+            0.0,
+            None,
+            (1.0, 2.0, 3.0),
+            GnssState.AVAILABLE,
+            False,
+            0.0,
+        )
 
 
 def test_flow_quality_degrades_and_invalidates_outside_envelope() -> None:

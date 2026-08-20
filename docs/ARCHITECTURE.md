@@ -104,6 +104,18 @@ The four `control_*` telemetry fields are the equivalent X-configuration motor m
 
 `FlightStateMachine` is a table-driven deterministic automaton. `MissionManager` owns only navigation waypoint order. `StabilityGate` requires position and speed tolerances to remain satisfied for a duration, preventing single-sample state changes. `SafetyMonitor` enforces finite values, geofence, altitude, speed, and tilt limits.
 
+### Sensing and estimation
+
+The Phase 4 `SensorSuite` converts caller-supplied `SensorTruth`, intended for a
+later simulator adapter, into delayed immutable IMU, processed-flow, range, and GNSS
+messages. Research policies never receive that truth input. The Phase 5
+`BeliefEstimator` consumes delivered messages plus
+a separately estimated world-from-body attitude and produces a six-state ENU belief,
+full covariance, position-covariance trace, and shield-compatible estimator health.
+Its bounded fixed-lag queue orders acquisition times without applying measurements
+retrospectively. Detailed assumptions and claim boundaries are in `SENSORS.md` and
+`ESTIMATION.md`.
+
 ### Obstacle event
 
 `ObstacleDetector` is a deterministic geometric proximity sensor. It projects configured obstacles into the current forward corridor. At the configured safety distance it generates an avoidance waypoint on the left side of the blocking obstacle. The controller physically flies to that waypoint; reaching it emits `path_clear` and restores the interrupted mission target.
