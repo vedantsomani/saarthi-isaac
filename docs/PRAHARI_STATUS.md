@@ -109,20 +109,20 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **MEASUREMENTS:** The final fresh-process CUDA sweep passed 8, 16, 32, 64, 128, and 256 environments under the 7,168 MiB safety cap. Whole-GPU `nvidia-smi` polling reported 2,264 MiB for every candidate on the otherwise idle 8,151 MiB RTX 5070 Laptop GPU. Effective throughput rose from 177.50 environment-steps/s at 8 environments to 5,648.17 environment-steps/s at 256. Every 60-step candidate stayed finite, used the 0.030 kg physical body, produced about 0.2944 N mean final controller thrust, and produced 0.255–0.363 m mean physical displacement. The selected measured ceiling is 256 environments; no claim is made above that configured ceiling.
 - **FAILURES:** The first physical adapter depended on the official Crazyflie USD and the second used a convenience ground-plane spawner; both attempted external asset resolution before the benchmark could step in the restricted environment. An earlier output-pipe supervisor could also wait behind verbose Kit output.
 - **FIXES:** Phase 8 now uses an asset-free procedural, mass-matched rigid training body, floor, and collider, while the official Crazyflie remains unchanged in the professor/evaluation path. Every capacity candidate runs in a fresh child with file-backed logs, parent-side timeout and VRAM polling, explicit OOM classification, non-OOM hard failure, configuration hashing, and finite/motion evidence. Policies emit only bounded local velocity/local-goal intent; the deterministic controller owns body wrench.
-- **COMMIT:** Pending.
+- **COMMIT:** Verified commit `b4a9c20` (`prahari: add lightweight vector RL environment`).
 - **REMAINING:** None for the Phase 8 lightweight environment/resource gate. PPO implementation, training budgets, checkpoint selection, and matched research evaluation begin in Phases 9–12; the procedural world is training infrastructure, not professor-plant performance evidence.
 
 ## Phase 9 — point-estimate RL
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending PPO training/evaluation code, config, checkpoint, metrics, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending smoke training and evaluator compatibility.
+- **STATUS:** ACTIVE
+- **FILES:** Point PPO configuration, pure implementation/tests, physical training/evaluation launcher, strict checkpoint/provenance contract, and documentation are implemented; full-budget clean-commit training remains in progress.
+- **COMMANDS:** Bundled-Python focused tests and compile checks; dirty-tree two-update physical smoke `scripts\train_point_policy.bat --smoke --allow-dirty --run-id phase9_smoke_20260828d`; full clean-commit training pending.
+- **TESTS:** 16 focused Phase 8/9 RL tests pass. The physical smoke completed two PPO updates, eight deterministic evaluation episodes, atomic artifact generation, SHA-256 hashing, and exact weights-only checkpoint readback.
 - **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
+- **FAILURES:** The first three smoke attempts stopped before environment creation because the canonical config hasher correctly rejects tuples from `dataclasses.asdict`; Kit shutdown masked that pre-environment exception with exit code 0 and left empty ignored run directories.
+- **FIXES:** Training configuration is now normalized through finite JSON lists before canonical hashing. The fourth smoke completed the full physical/checkpoint path. Full training evidence will replace smoke-only measurements before this phase is verified.
 - **COMMIT:** Pending.
-- **REMAINING:** Train and evaluate P without covariance/uncertainty magnitude leakage.
+- **REMAINING:** Commit the clean training pipeline, execute the declared 163,840-environment-step budget, inspect the frozen 128-episode evaluation, record checkpoint/config/runtime hashes and metrics, then run the complete gate.
 
 ## Phase 10 — belief-conditioned RL
 

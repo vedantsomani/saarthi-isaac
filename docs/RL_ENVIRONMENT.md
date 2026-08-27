@@ -21,7 +21,7 @@ same action, fault, sensor-product, reward, done, reset, curriculum, and
 observation contracts. Wind is integrated as force. The actual rigid body and
 contacts are exclusively exercised by the opt-in Kit benchmark child.
 
-Point policy observations contain estimated absolute ENU position/velocity,
+Point policy observations contain estimated environment-local ENU position/velocity,
 goal-relative vector, 2-D flow, range, GNSS availability, gyro, gravity,
 noisy obstacle-relative/clearance sensing products, recent action, texture
 dependent flow quality, and episode fraction. They contain no truth, covariance

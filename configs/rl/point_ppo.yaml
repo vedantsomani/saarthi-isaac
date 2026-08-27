@@ -1,0 +1,25 @@
+# Phase 9 point-estimate PPO. The same 32-input/64x64 architecture and budget
+# are reserved for Phase 10; P fills the four belief-only inputs with constants.
+seed: 29
+observation_mode: point
+model_input_size: 32
+action_size: 3
+hidden_sizes: [64, 64]
+num_envs: 64
+rollout_steps: 32
+training_updates: 80
+learning_epochs: 4
+minibatch_size: 512
+gamma: 0.99
+gae_lambda: 0.95
+clip_ratio: 0.20
+value_loss_coefficient: 0.50
+entropy_coefficient: 0.010
+learning_rate: 0.0003
+max_grad_norm: 0.50
+target_kl: 0.030
+initial_log_std: -0.50
+curriculum_update_boundaries: [0, 30, 60]
+checkpoint_interval_updates: 20
+evaluation_episodes: 128
+evaluation_max_steps: 1800

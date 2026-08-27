@@ -35,6 +35,8 @@ behavior, and controller bridge are documented in
 The separate Phase 8 high-level RL world, observation contract, curriculum, and
 8-GB capacity evidence are documented in
 [`docs/RL_ENVIRONMENT.md`](docs/RL_ENVIRONMENT.md).
+The matched-capacity point-estimate PPO contract, launcher, and artifact schema
+are documented in [`docs/POINT_POLICY.md`](docs/POINT_POLICY.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -178,6 +180,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\faults\default.yaml`: seeded GNSS faults, recovery delay, and degraded noise
 - `configs\navigation\classical.yaml`: uncertainty-aware local planning, fallback, obstacle, and objective parameters
 - `configs\rl\lightweight_env.yaml`: vector training world, point/belief observation mode, faults, curriculum, rewards, and VRAM benchmark bounds
+- `configs\rl\point_ppo.yaml`: Phase 9 PPO architecture, optimization budget, curriculum schedule, checkpoints, and deterministic evaluation budget
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 

@@ -348,9 +348,10 @@ class LightweightNavigationEnv(DirectRLEnv):
             - (0.018 * self._gnss_available[ids] + 0.015 * self._flow_quality[ids])[:, None] * dt
         ).clamp(0.0025, 9)
 
+        estimated_position_local = self._estimate_position[ids] - self.scene.env_origins[ids]
         values = torch.cat(
             (
-                self._estimate_position[ids],
+                estimated_position_local,
                 self._estimate_velocity[ids],
                 self._goal_pos_w[ids] - self._estimate_position[ids],
                 self._flow_measurement[ids],
@@ -425,7 +426,14 @@ class LightweightNavigationEnv(DirectRLEnv):
         )
 
     def _get_dones(self):
-        _, _, goal, collision, boundary = self._evaluator_geometry()
+        distance, clearance, goal, collision, boundary = self._evaluator_geometry()
+        self.extras["evaluator"] = {
+            "goal": goal.clone(),
+            "collision": collision.clone(),
+            "boundary": boundary.clone(),
+            "distance_to_goal_m": distance.clone(),
+            "obstacle_clearance_m": clearance.clone(),
+        }
         return goal | collision | boundary, self.episode_length_buf >= self.max_episode_length - 1
 
     def _get_rewards(self):
