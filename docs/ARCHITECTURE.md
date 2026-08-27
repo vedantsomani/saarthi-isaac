@@ -141,6 +141,25 @@ distinct executor paths. This pure composition does not itself prove closed-loop
 PhysX behavior; later runner/demo phases provide that evidence. The exact trust and
 claim boundary is in `CLASSICAL_BASELINE.md`.
 
+### Lightweight RL training world
+
+Phase 8 provides a separate vectorized Isaac Lab `DirectRLEnv` for learning
+high-level navigation. It uses an asset-free 30 g procedural rigid body, floor,
+static spherical obstacle, randomized starts/goals, textured and untextured
+observability regions, bounded wind/gust, GNSS denial, degraded/dropout flow,
+and sensor noise. A stateless key over seed, environment, episode, step, and
+field makes resets and fault products independent of reset order, vector count,
+and Torch's global RNG.
+
+The policy controls only a bounded ENU local velocity/local-goal intent. A Torch
+port with scalar parity to `GeometricPositionController` recomputes aggregate
+body thrust/moment every physics substep. The point observation schema excludes
+covariance; the belief schema appends four declared covariance summaries to the
+unchanged point prefix. Ground truth remains private to physics and evaluators.
+The procedural body is lightweight training infrastructure, not a substitute
+for the official Crazyflie professor/evaluation plant. Configuration, measured
+capacity, and claim boundaries are documented in `RL_ENVIRONMENT.md`.
+
 ### Obstacle event
 
 `ObstacleDetector` is a deterministic geometric proximity sensor. It projects configured obstacles into the current forward corridor. At the configured safety distance it generates an avoidance waypoint on the left side of the blocking obstacle. The controller physically flies to that waypoint; reaching it emits `path_clear` and restores the interrupted mission target.

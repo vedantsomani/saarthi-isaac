@@ -11,7 +11,8 @@ The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verifie
 evidence covers the preserved deterministic Saarthi v0.1 flight baseline plus the
 PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor,
 translational belief-estimation, GNSS fault-injection, and strong uncertainty-aware
-classical-navigation foundations;
+classical-navigation foundations, plus the measured laptop-light Isaac Lab RL
+training environment;
 phase-by-phase implementation evidence and open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
@@ -31,6 +32,9 @@ are documented in [`docs/FAULT_INJECTION.md`](docs/FAULT_INJECTION.md).
 The strong classical comparator, its four-term objective, truth boundary, denial
 behavior, and controller bridge are documented in
 [`docs/CLASSICAL_BASELINE.md`](docs/CLASSICAL_BASELINE.md).
+The separate Phase 8 high-level RL world, observation contract, curriculum, and
+8-GB capacity evidence are documented in
+[`docs/RL_ENVIRONMENT.md`](docs/RL_ENVIRONMENT.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -173,6 +177,7 @@ The smoke test is bounded and verifies app launch, Crazyflie asset load, pose re
 - `configs\estimator\default.yaml`: translational state, covariance/noise, gating, reorder lag, and health thresholds
 - `configs\faults\default.yaml`: seeded GNSS faults, recovery delay, and degraded noise
 - `configs\navigation\classical.yaml`: uncertainty-aware local planning, fallback, obstacle, and objective parameters
+- `configs\rl\lightweight_env.yaml`: vector training world, point/belief observation mode, faults, curriculum, rewards, and VRAM benchmark bounds
 
 All distances use metres, time uses seconds, forces use newtons, and moments use newton-metres.
 

@@ -97,20 +97,20 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **MEASUREMENTS:** The evaluator-only denied-GNSS rollout reached a 4 m target in 83 decisions / 8.2 simulated seconds with 0.1121 m terminal error: 82 AUTO, 1 terminal HOLD, and 0 FAILSAFE decisions. A 10,000-decision benchmark with 14 candidates, one detected obstacle, and one observability region completed in 2.666634 s (about 3,750 decisions/s) with exact-equal output on every replay. These are pure high-level software measurements, not estimator, perception, or PhysX accuracy evidence.
 - **FAILURES:** The v0.1 controller/FSM was only flight plumbing, not the required comparator. Independent review then found ambiguous forged audits, unbounded environment work, incomplete representability checks, vertical speed bypassing uncertainty/denial scaling, one-ULP future observations, a mislabeled avoidance metric, a cost structure that favored slow candidates, overflow that could clamp to false minimum uncertainty, an implicit obstacle frame, a missing controller bridge, and an unsafe adapter that collapsed FAILSAFE into HOLD.
 - **FIXES:** C now uses a bounded measurement-only candidate planner with an actual auditable four-term objective, remaining-route progress cost, uncertainty-dependent all-axis speed, conservative support gates, swept obstacle risk, and route-changing observability priors. Public inputs/audits and every derived numeric path are strictly staged and checked. Obstacle products are explicitly estimator-derived ENU inputs shared across policies. The common adapter composes AUTO and zero HOLD with the unchanged controller while preserving FAILSAFE and all other FSM modes for dedicated executors. Independent final re-review found no remaining Phase 7 semantic defect.
-- **COMMIT:** Pending.
+- **COMMIT:** Verified commit `66294cc` (`prahari: add strong classical navigation baseline`).
 - **REMAINING:** None for the Phase 7 pure high-level comparator gate. Closed-loop estimator/shield/controller/PhysX mission evidence remains explicitly in later integration and experiment phases.
 
 ## Phase 8 — lightweight RL environment
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending vectorized training environment, benchmark tooling, configs, and tests.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending deterministic reset/seed, observation/action, curriculum, and resource-bound coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
+- **STATUS:** VERIFIED
+- **FILES:** `configs/rl/lightweight_env.yaml`; `src/saarthi/rl/{config,frames,torch_controller,vector_env,isaac_env}.py`; package exports; `tests/rl/`; `scripts/run_rl_env_benchmark.{py,bat}`; `docs/RL_ENVIRONMENT.md`; updated architecture, experiment boundary, README, and status evidence.
+- **COMMANDS:** Bundled-Python `pytest -q tests\rl`; bundled-Python `pytest -q tests -m 'not isaacsim'`; bundled-Python `compileall`; `scripts\run_rl_env_benchmark.bat --smoke --steps 8 --warmup-steps 2 --timeout-s 600`; full isolated `scripts\run_rl_env_benchmark.bat --steps 60 --warmup-steps 8 --timeout-s 600`; `git diff --check`; semantic trust-boundary and resource audit.
+- **TESTS:** 10 focused RL tests passed and the complete pure gate passed 316 tests with 1 Isaac-marked test deselected. Coverage includes strict/duplicate-free configuration, geometry/resource bounds, scalar-controller parity and invalid numerics, XYZW/WXYZ frame conversion, point/belief observation schemas, covariance non-leakage, cached observations, reset-order/environment-count/global-RNG independence, stateless sample bounds, randomized collision-safe starts/goals, denial scheduling, curriculum bounds, degraded/absent flow, sensor-derived obstacle products, high-level physical response, independent reward terms, evaluator labeling, and Kit-free imports. The CUDA smoke additionally required finite physical state, observation, reward, and wrench plus nonzero response to a bounded local-goal action.
+- **MEASUREMENTS:** The final fresh-process CUDA sweep passed 8, 16, 32, 64, 128, and 256 environments under the 7,168 MiB safety cap. Whole-GPU `nvidia-smi` polling reported 2,264 MiB for every candidate on the otherwise idle 8,151 MiB RTX 5070 Laptop GPU. Effective throughput rose from 177.50 environment-steps/s at 8 environments to 5,648.17 environment-steps/s at 256. Every 60-step candidate stayed finite, used the 0.030 kg physical body, produced about 0.2944 N mean final controller thrust, and produced 0.255–0.363 m mean physical displacement. The selected measured ceiling is 256 environments; no claim is made above that configured ceiling.
+- **FAILURES:** The first physical adapter depended on the official Crazyflie USD and the second used a convenience ground-plane spawner; both attempted external asset resolution before the benchmark could step in the restricted environment. An earlier output-pipe supervisor could also wait behind verbose Kit output.
+- **FIXES:** Phase 8 now uses an asset-free procedural, mass-matched rigid training body, floor, and collider, while the official Crazyflie remains unchanged in the professor/evaluation path. Every capacity candidate runs in a fresh child with file-backed logs, parent-side timeout and VRAM polling, explicit OOM classification, non-OOM hard failure, configuration hashing, and finite/motion evidence. Policies emit only bounded local velocity/local-goal intent; the deterministic controller owns body wrench.
 - **COMMIT:** Pending.
-- **REMAINING:** Benchmark before scaling and preserve the 8 GB GPU constraint.
+- **REMAINING:** None for the Phase 8 lightweight environment/resource gate. PPO implementation, training budgets, checkpoint selection, and matched research evaluation begin in Phases 9–12; the procedural world is training infrastructure, not professor-plant performance evidence.
 
 ## Phase 9 — point-estimate RL
 

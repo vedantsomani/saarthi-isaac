@@ -15,6 +15,12 @@ evidence, not the research algorithm C.
 
 The arena, vehicle asset, physics timestep, waypoint definitions, safety envelope, logger, and success criteria must remain fixed across variants unless the experiment explicitly studies one of them.
 
+The Phase 8 procedural vector world is shared training infrastructure for the
+learned variants and is not an evaluation condition. Final C/P/B/BS comparisons
+must use the same official evaluation plant and frozen scenario matrix. Training
+throughput or success in the procedural world is never reported as mission
+performance.
+
 ## Baseline protocol
 
 1. Run the stock simulator smoke test after environment changes.
