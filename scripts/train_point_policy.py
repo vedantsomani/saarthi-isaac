@@ -1,4 +1,4 @@
-"""Train and evaluate Phase 9 point-estimate PPO in the physical Phase 8 world."""
+"""Train and evaluate matched point or belief PPO in the physical Phase 8 world."""
 
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ def _checkpoint_payload(
     training_config = json.loads(json.dumps(asdict(config), allow_nan=False))
     return {
         "schema_version": 1,
-        "algorithm": "P",
+        "algorithm": "P" if config.observation_mode == "point" else "B",
         "observation_mode": config.observation_mode,
         "observation_names": list(ObservationLayout.for_mode(config.observation_mode).names),
         "observation_size": config.observation_size,
@@ -334,8 +334,9 @@ def _run_training(
             config = replace(config, training_updates=args.updates, curriculum_update_boundaries=boundaries)
         source = load_rl_environment_config(args.environment_config)
         print("PHASE9 environment_config_loaded", flush=True)
-        if source.observation_mode != "point" or config.observation_mode != "point":
-            raise RuntimeError("Phase 9 requires the covariance-free point observation mode")
+        expected_mode = "point" if args.algorithm == "P" else "belief"
+        if source.observation_mode != "point" or config.observation_mode != expected_mode:
+            raise RuntimeError(f"{args.algorithm} requires the {expected_mode} observation mode")
         if len(config.curriculum_update_boundaries) > source.max_curriculum_level + 1:
             raise RuntimeError("PPO curriculum has more levels than the physical environment")
         runtime_versions = _runtime_versions(torch)
@@ -346,7 +347,7 @@ def _run_training(
         training_hash = hash_config(training_config_data)
         print("PHASE9 configs_hashed", flush=True)
         snapshot = {
-            "algorithm": "P",
+            "algorithm": args.algorithm,
             "git_commit": git_commit,
             "git_dirty": git_dirty,
             "environment_config_path": str(Path(args.environment_config).resolve()),
@@ -358,13 +359,16 @@ def _run_training(
         }
         _atomic_json(run_directory / "config_snapshot.json", snapshot)
         print("PHASE9 config_snapshot_written", flush=True)
-        shutil.copyfile(args.config, run_directory / "point_ppo_source.yaml")
+        shutil.copyfile(args.config, run_directory / f"{args.algorithm.lower()}_ppo_source.yaml")
         shutil.copyfile(args.environment_config, run_directory / "environment_source.yaml")
 
         torch.manual_seed(config.seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(config.seed)
-        cfg = make_isaac_env_cfg(source, num_envs=config.num_envs, curriculum_level=0)
+        cfg = make_isaac_env_cfg(
+            source, num_envs=config.num_envs, curriculum_level=0,
+            observation_mode=config.observation_mode,
+        )
         cfg.seed = config.seed
         cfg.debug_vis = False
         env = LightweightNavigationEnv(cfg)
@@ -482,7 +486,8 @@ def _run_training(
         _atomic_checkpoint(torch, final_checkpoint, final_payload)
         loaded_model, loaded_payload = load_policy_checkpoint(final_checkpoint, map_location=env.device)
         probe = normalize_policy_observation(
-            observation[: min(4, config.num_envs)], "point", model_input_size=config.model_input_size
+            observation[: min(4, config.num_envs)], config.observation_mode,
+            model_input_size=config.model_input_size,
         )
         with torch.no_grad():
             if not torch.equal(model.deterministic(probe), loaded_model.deterministic(probe)):
@@ -490,7 +495,7 @@ def _run_training(
         checkpoint_hash = sha256_file(final_checkpoint)
         summary = {
             "schema_version": 1,
-            "algorithm": "P",
+            "algorithm": args.algorithm,
             "run_id": args.run_id,
             "generated_utc": datetime.now(timezone.utc).isoformat(),
             "seed": config.seed,
@@ -502,7 +507,7 @@ def _run_training(
             "observation_mode": config.observation_mode,
             "observation_size": config.observation_size,
             "model_input_size": config.model_input_size,
-            "belief_padding_is_constant_zero": True,
+            "belief_padding_is_constant_zero": config.observation_mode == "point",
             "hidden_sizes": list(config.hidden_sizes),
             "parameter_count": parameter_count,
             "training_updates": config.training_updates,
@@ -548,6 +553,7 @@ def main() -> int:
     parser.add_argument("--config", default=str(ROOT / "configs" / "rl" / "point_ppo.yaml"))
     parser.add_argument("--environment-config", default=str(ROOT / "configs" / "rl" / "lightweight_env.yaml"))
     parser.add_argument("--run-id", default="point_seed29")
+    parser.add_argument("--algorithm", choices=("P", "B"), default="P")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--updates", type=int)
     parser.add_argument("--allow-dirty", action="store_true")

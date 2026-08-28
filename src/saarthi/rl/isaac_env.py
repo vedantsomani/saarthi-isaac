@@ -121,6 +121,7 @@ def make_isaac_env_cfg(
     *,
     num_envs: int | None = None,
     curriculum_level: int = 0,
+    observation_mode: str | None = None,
 ) -> LightweightNavigationEnvCfg:
     """Translate one validated pure configuration into the Kit config."""
 
@@ -135,7 +136,10 @@ def make_isaac_env_cfg(
     cfg = LightweightNavigationEnvCfg()
     cfg.episode_length_s = source.episode_length_s
     cfg.decimation = source.decimation
-    cfg.observation_space = ObservationLayout.for_mode(source.observation_mode).size
+    selected_observation_mode = source.observation_mode if observation_mode is None else observation_mode
+    if selected_observation_mode not in {"point", "belief"}:
+        raise ValueError("observation_mode must be 'point' or 'belief'")
+    cfg.observation_space = ObservationLayout.for_mode(selected_observation_mode).size
     cfg.seed = source.seed
     cfg.sim.dt = source.sim_dt_s
     cfg.sim.render_interval = source.decimation
@@ -177,6 +181,7 @@ def make_isaac_env_cfg(
         "reward_uncertainty",
     ):
         setattr(cfg, name, getattr(source, name))
+    cfg.observation_mode = selected_observation_mode
     cfg.curriculum_level = curriculum_level
     return cfg
 

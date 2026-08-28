@@ -53,6 +53,22 @@ def test_point_config_is_strict_matched_and_budgeted(tmp_path: Path) -> None:
     duplicate.write_text("seed: 1\nseed: 2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate"):
         load_ppo_config(duplicate)
+
+
+def test_belief_config_matches_point_capacity_and_budget() -> None:
+    point = load_ppo_config(ROOT / "configs" / "rl" / "point_ppo.yaml")
+    belief = load_ppo_config(ROOT / "configs" / "rl" / "belief_ppo.yaml")
+    assert point.observation_mode == "point"
+    assert belief.observation_mode == "belief"
+    assert belief.observation_size == 32
+    assert point.model_input_size == belief.model_input_size == 32
+    assert point.hidden_sizes == belief.hidden_sizes == (64, 64)
+    assert point.total_environment_steps == belief.total_environment_steps == 983_040
+    assert point.num_envs == belief.num_envs and point.rollout_steps == belief.rollout_steps
+    assert point.training_updates == belief.training_updates
+    assert point.learning_epochs == belief.learning_epochs
+    assert point.minibatch_size == belief.minibatch_size
+    assert point.curriculum_update_boundaries == belief.curriculum_update_boundaries
     with pytest.raises(ValueError):
         PpoConfig(model_input_size=28)
     with pytest.raises(ValueError):

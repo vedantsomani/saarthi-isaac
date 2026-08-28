@@ -1,0 +1,25 @@
+# Phase 10 belief-conditioned PPO. Exactly matched to point_ppo.yaml except
+# that the four declared belief summaries replace P's constant-zero padding.
+seed: 29
+observation_mode: belief
+model_input_size: 32
+action_size: 3
+hidden_sizes: [64, 64]
+num_envs: 256
+rollout_steps: 32
+training_updates: 120
+learning_epochs: 4
+minibatch_size: 2048
+gamma: 0.99
+gae_lambda: 0.95
+clip_ratio: 0.20
+value_loss_coefficient: 0.50
+entropy_coefficient: 0.002
+learning_rate: 0.0003
+max_grad_norm: 0.50
+target_kl: 0.030
+initial_log_std: -0.80
+curriculum_update_boundaries: [0, 30, 60]
+checkpoint_interval_updates: 30
+evaluation_episodes: 128
+evaluation_max_steps: 1800
