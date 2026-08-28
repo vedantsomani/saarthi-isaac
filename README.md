@@ -13,6 +13,7 @@ PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor,
 translational belief-estimation, GNSS fault-injection, and strong uncertainty-aware
 classical-navigation foundations, plus the measured laptop-light Isaac Lab RL
 training environment;
+and the verified but intentionally limited Phase 9 point-estimate PPO baseline;
 phase-by-phase implementation evidence and open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.

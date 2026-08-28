@@ -114,15 +114,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 9 — point-estimate RL
 
-- **STATUS:** ACTIVE
-- **FILES:** Point PPO configuration, pure implementation/tests, physical training/evaluation launcher, strict checkpoint/provenance contract, and documentation are implemented; full-budget clean-commit training remains in progress.
-- **COMMANDS:** Bundled-Python focused tests and compile checks; dirty-tree two-update physical smoke `scripts\train_point_policy.bat --smoke --allow-dirty --run-id phase9_smoke_20260828d`; full clean-commit training pending.
-- **TESTS:** 16 focused Phase 8/9 RL tests pass. The physical smoke completed two PPO updates, eight deterministic evaluation episodes, atomic artifact generation, SHA-256 hashing, and exact weights-only checkpoint readback.
-- **MEASUREMENTS:** None.
-- **FAILURES:** The first three smoke attempts stopped before environment creation because the canonical config hasher correctly rejects tuples from `dataclasses.asdict`; Kit shutdown masked that pre-environment exception with exit code 0 and left empty ignored run directories.
-- **FIXES:** Training configuration is now normalized through finite JSON lists before canonical hashing. The fourth smoke completed the full physical/checkpoint path. Full training evidence will replace smoke-only measurements before this phase is verified.
-- **COMMIT:** Pending.
-- **REMAINING:** Commit the clean training pipeline, execute the declared 163,840-environment-step budget, inspect the frozen 128-episode evaluation, record checkpoint/config/runtime hashes and metrics, then run the complete gate.
+- **STATUS:** VERIFIED (limited negative baseline)
+- **FILES:** `configs/rl/point_ppo.yaml`; pure PPO implementation/tests; physical training/evaluation launcher; strict checkpoint/provenance contract; reference evaluator; `docs/POINT_POLICY.md`; and updated RL environment/curriculum artifacts.
+- **COMMANDS:** Bundled-Python `pytest -q tests\rl`; complete pure gate `pytest -q tests -m 'not isaacsim'`; compile checks and `git diff --check`; physical smoke; clean tracked-budget run `scripts\train_point_policy.bat --run-id point_seed29_215e7af` from commit `215e7afd2400c61882a8abd7ad6299911c859052`.
+- **TESTS:** 18 focused RL tests and the complete pure gate (324 passed, 1 Isaac-marked test deselected) pass. The clean physical run completed 120 PPO updates, 983,040 environment steps, deterministic 128-episode evaluation, atomic JSONL/checkpoint generation, SHA-256 hashing, and exact weights-only checkpoint readback.
+- **MEASUREMENTS:** Seed 29, 256 environments, 32-step rollouts, 120 updates; 360.73 s training. Checkpoint `checkpoints/rl/point_seed29_215e7af/policy.pt`, SHA-256 `6f3f5ac4cffa29d9083356bcabf1a0e34960f6b0a70d9adedee5657271660f90`; environment hash `dcb9ab9dd6fdf6c8233ec27ea13e042ff330938937d5dad402119b7bc5350a15`; training hash `00258f92e4076116e0dbb27ba4a1d9e6aaffa6b266c5974893c8fca15aeb0462`. Evaluation: 4/128 successes (3.125%), 3 collisions (2.344%), 104 boundaries (91 horizontal, 13 low-altitude), 17 timeouts, mean terminal distance 2.0634 m, mean return −22.7046.
+- **FAILURES:** The first three smoke attempts stopped before environment creation because the canonical config hasher correctly rejected tuples from `dataclasses.asdict`; Kit shutdown masked that pre-environment exception with exit code 0. The initial 163,840-step clean run had 0/128 successes because per-decision time was incorrectly multiplied by `dt`, making refusal cheaper than collision. A 983,040-step probe then showed 0/128 successes and horizontal-boundary refusal/escape. A curriculum-only probe reached 3/128; a doubled safety penalty regressed to 0/128 and excessive boundaries.
+- **FIXES:** Training configuration is normalized through finite JSON lists before canonical hashing, and the supervisor classifies child failures from file-backed artifacts. Time is now a per-navigation-decision penalty with an invariant that full timeout refusal is worse than collision. Curriculum difficulty is exact 0/0.5/1 with 60°/120°/180° start-goal separation, and a 0.70 m explicit anticipatory safety envelope provides pre-contact shaping while retaining the original −0.25 coefficient. Evaluator records boundary causes; all probes remain ignored and are not used for checkpoint selection.
+- **COMMIT:** Verified implementation/evidence commit `215e7af` (`prahari: fix RL curriculum and avoidance shaping`); final clean run provenance is that commit.
+- **REMAINING:** The point policy is a limited baseline, not a success claim. Phase 10 must train policy B with identical 32-input/64x64 capacity and 983,040-step budget, then Phases 11–13 perform shield and matched research experiments.
 
 ## Phase 10 — belief-conditioned RL
 
