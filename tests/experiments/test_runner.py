@@ -4,6 +4,7 @@ import pytest
 
 from saarthi.experiments import run_trial, scenario_environment_config, scenario_registry
 from saarthi.rl import load_rl_environment_config
+from saarthi.rl import normalize_policy_observation
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,14 @@ def test_non_lightweight_scenario_requires_integration_runner():
     bennett = scenario_registry()[16]
     with pytest.raises(ValueError, match="BENNETT"):
         scenario_environment_config(base, bennett, seed=29)
+
+
+def test_point_policy_projection_uses_exact_point_prefix():
+    import torch
+    belief_observation = torch.zeros(1, 32)
+    normalized = normalize_policy_observation(belief_observation[:, :28], "point", model_input_size=32)
+    assert normalized.shape == (1, 32)
+    assert torch.equal(normalized[:, 28:], torch.zeros(1, 4))
 
 
 def test_classical_trial_writes_mandatory_artifacts(tmp_path):

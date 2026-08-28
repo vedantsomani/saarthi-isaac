@@ -232,7 +232,8 @@ def run_trial(
             action = action_row.unsqueeze(0)
         else:
             mode = "point" if algorithm == "P" else "belief"
-            normalized = normalize_policy_observation(policy_observation, mode, model_input_size=32)
+            policy_input = policy_observation[:, :28] if mode == "point" else policy_observation
+            normalized = normalize_policy_observation(policy_input, mode, model_input_size=32)
             with torch.no_grad():
                 action = model.deterministic(normalized)
         inference_latencies_us.append((time.perf_counter_ns() - inference_start) / 1000.0)
