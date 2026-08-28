@@ -150,15 +150,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 12 — experiment framework
 
-- **STATUS:** ACTIVE
+- **STATUS:** VERIFIED (development framework; final matrix remains Phase 21)
 - **FILES:** Exact S0–S16 registry and schema, paired C/P/B/BS runner, mandatory per-run artifact writer, batch manifest, aggregation, launchers, focused tests, and `docs/EXPERIMENTS.md`.
-- **COMMANDS:** Focused pure gate with repository-local pytest temp root; clean-worktree development matrix pending the implementation commit.
-- **TESTS:** 8 experiment tests pass, covering exact scenario semantics, deterministic manifest hashing, descriptive statistics/CI, non-finite refusal, scenario realization, specialized-world refusal, and all five mandatory artifacts.
-- **MEASUREMENTS:** The matrix supports lightweight S0–S13 with arbitrary paired seeds; S14–S16 are routed to specialized integration runs rather than approximated.
-- **FAILURES:** The default Windows pytest temp root was ACL-denied; repository-local ignored `logs/pytest_tmp` succeeds. No full development matrix has run from a clean commit yet.
-- **FIXES:** Replaced the generated factorial placeholder registry, added exact conditions and complete statistics, and implemented auditable per-trial execution.
-- **COMMIT:** Pending.
-- **REMAINING:** Commit, run clean P/B/BS checkpoint smoke, then execute the paired development matrix and specialized S14–S16 runs.
+- **COMMANDS:** Clean smoke `scripts\\run_experiments.bat --scenarios S0 --seeds 29 --output logs\\experiments\\smoke_0b6e3f6`; 200-run development batch over S0/S1/S4/S7/S12 and seeds 29–38; real-CSV SVG generation.
+- **TESTS:** 11 experiment tests pass, covering exact scenario semantics, deterministic manifest hashing, descriptive statistics/CI, non-finite refusal, scenario realization, specialized-world refusal, point-prefix isolation, all five mandatory artifacts, and source-derived SVGs.
+- **MEASUREMENTS:** 200 trials, 200 complete manifests, 20 aggregate groups, 7 valid SVG figures. All C/P/B/BS conditions had 0 successes. Across 50 trials each: C had 1 collision/50 violations; P 0 collisions/37 violations; B 0/50; BS 0/50 and 1.3692% mean intervention rate.
+- **FAILURES:** The first clean smoke exposed P receiving the 32-field belief tensor; fixed to the exact 28-field prefix plus four constant zeros. The default Windows pytest temp root is ACL-denied; ignored repository-local temp works. All 200 mission outcomes were negative.
+- **FIXES:** Replaced the factorial placeholder registry, added exact conditions/complete statistics/mandatory artifacts, corrected P observation isolation, and generated real-data figures.
+- **COMMIT:** Runner `3340410`, point projection fix `0b6e3f6`; plotting/evidence documentation pending.
+- **REMAINING:** Specialized S14–S16 integration and the final ≥30-seed matrix belong to Phases 14, 17, 20, and 21.
 
 ## Phase 13 — information-gathering experiment
 

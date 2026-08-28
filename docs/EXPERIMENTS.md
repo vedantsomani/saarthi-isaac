@@ -50,3 +50,18 @@ remain a separate acceptance gate.
 ```powershell
 .\scripts\run_experiments.bat --scenarios S0 S1 S4 S7 S12 --seeds 29 30 31
 ```
+
+The clean development batch `development_0b6e3f6` ran S0, S1, S4, S7, and S12
+for paired seeds 29–38: 200 total trials and 200 complete run manifests. All
+four systems achieved 0/50 mission successes. C recorded one collision; P, B,
+and BS recorded none. B and BS each ended with a modeled boundary violation in
+50/50 trials, while P had 37/50 modeled violations and otherwise timed out. BS
+intervened on 1.3692% of actions on average without improving success. These
+are negative development results from the lightweight core, not final
+physical-Isaac conclusions.
+
+Seven valid SVG figures are generated directly from `runs.csv` with:
+
+```powershell
+.\scripts\generate_experiment_figures.py logs\experiments\development_0b6e3f6\runs.csv logs\experiments\development_0b6e3f6\figures
+```
