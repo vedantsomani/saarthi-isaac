@@ -174,15 +174,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 14 — Bennett geospatial environment
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending provider architecture, local fallback, collision proxies, configs, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending alignment and fallback coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** No token, licensed campus asset, or verified installed geospatial integration has yet been established.
-- **FIXES:** Provider/interface and credential-free local fallback remain required.
+- **STATUS:** VERIFIED (technically documented local fallback)
+- **FILES:** WGS84/ECEF/ENU provider, OSM boundary, capability detector, dual-layer approximate campus features, strict config, USD builder/launcher, 5 tests, and `docs/BENNETT.md`.
+- **COMMANDS:** Local capability inspection; official NVIDIA/Cesium documentation lookup; OSM way 547845046 API verification; bundled-Python tests; `scripts\\build_bennett_world.bat`; USD reopen/prim/API validation.
+- **TESTS:** 5 geospatial tests pass: correct Greater Noida origin, 3D ENU round trip, bounded OSM outline/dual layer, haversine reference, and Cesium capability/token logic.
+- **MEASUREMENTS:** Generated USDA has 16 traversable prims, 5 collision prims, `metersPerUnit=1`, and Z-up. Boundary bounds: 28.4476976–28.4535884 N, 77.5794402–77.5881565 E.
+- **FAILURES:** The prior origin (`37.3352,-79.5186`) was in Virginia and was replaced. NVIDIA geospatial schema 0.0.1 is installed; Cesium for Omniverse and a Cesium ion token are not present.
+- **FIXES:** Implemented exact local tangent conversion and a credential-free, source-attributed OSM boundary with clearly non-surveyed presentation masses and reliable collision proxies.
 - **COMMIT:** Pending.
-- **REMAINING:** Recognizable georeferenced mode or technically documented best-available fallback.
+- **REMAINING:** Live streamed photorealistic tiles remain an optional credential/extension-dependent enhancement; Phase 20 must load the verified fallback visibly.
 
 ## Phase 15 — live and replayable weather
 

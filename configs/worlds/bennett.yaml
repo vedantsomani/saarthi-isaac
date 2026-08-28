@@ -1,0 +1,19 @@
+schema_version: 1
+provider: LOCAL_OSM_BOUNDARY_APPROXIMATE_MASSES
+origin_wgs84:
+  latitude_deg: 28.4506430
+  longitude_deg: 77.5837983
+  altitude_m: 0.0
+osm:
+  boundary_way_id: 547845046
+  attribution: "OpenStreetMap contributors, ODbL"
+live_streaming:
+  provider: CESIUM_ION
+  token_environment_variable: CESIUM_ION_TOKEN
+  required: false
+physics_proxy:
+  ground_size_m: [800.0, 800.0]
+  collision_source: LOCAL_APPROXIMATION_NOT_SURVEYED
+limits:
+  survey_accuracy_claimed: false
+  photorealistic_coverage_claimed: false
