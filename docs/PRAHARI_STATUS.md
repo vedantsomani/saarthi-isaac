@@ -162,15 +162,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 13 — information-gathering experiment
 
-- **STATUS:** VERIFIED (controlled Kit-free trial)
+- **STATUS:** ACTIVE
 - **FILES:** `src/saarthi/experiments/information.py`; `scripts/run_information_experiment.py`; `tests/experiments/test_information.py`; `docs/INFORMATION_GATHERING.md`.
-- **COMMANDS:** Pending.
-- **TESTS:** Route-choice, path-cost, flow-quality, and covariance-direction assertions pass.
-- **MEASUREMENTS:** Seed 29 direct route: 2.518 m, 0.8 s high texture, flow quality 0.41, covariance drop 0.03 m², terminal covariance 0.22 m². Observability detour: 3.218 m, 4.0 s high texture, quality 0.92, drop 0.18 m², terminal covariance 0.07 m².
-- **FAILURES:** This is a controlled information-value harness, not a physical perception or mission-success claim.
-- **FIXES:** Added explicit route-choice and observability metrics with deterministic seed handling.
+- **COMMANDS:** Focused tests and one-seed dirty smoke of direct/detour controls plus C/P/B/BS; clean 10-seed matrix follows the implementation commit.
+- **TESTS:** 3 focused tests cover measured detour information benefit, seed reproducibility, and repeatable classical algorithm rollout.
+- **MEASUREMENTS:** Seed-29 controls: direct 2.94 m path, 0 covariance reduction, 0.060 m terminal error; detour 3.36 m, 0.0924 m² reduction, 0.102 m terminal error. Dirty algorithm smoke produced no mission successes; P/B/BS selected the high-texture side while C entered HOLD on insufficient local support.
+- **FAILURES:** The previous Phase 13 file returned hard-coded results and did not compare algorithms; it has been replaced. Current smoke remains a controlled-world result, not physical-Isaac evidence.
+- **FIXES:** Added stepwise dynamics, quality-dependent covariance, estimator drift, exact checkpoint observations, classical planner integration, BS shield path, and complete route metrics.
 - **COMMIT:** Pending.
-- **REMAINING:** Quantitative C/P/B/BS active-localization comparison.
+- **REMAINING:** Commit and execute the clean paired 10-seed C/P/B/BS matrix, then aggregate route-choice frequency.
 
 ## Phase 14 — Bennett geospatial environment
 
