@@ -150,15 +150,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 12 — experiment framework
 
-- **STATUS:** VERIFIED (framework plumbing; scenarios pending)
-- **FILES:** `src/saarthi/experiments/framework.py`; `scripts/run_experiment_manifest.py`; `tests/experiments/test_framework.py`; `docs/EXPERIMENTS.md`.
-- **COMMANDS:** Bundled-Python manifest generation via `scripts\\run_experiment_manifest.py`.
-- **TESTS:** Framework tests pass; registry order, deterministic manifest hashing, and finite aggregation spread are covered.
-- **MEASUREMENTS:** Fixed registry contains 17 scenarios (`S0`–`S16`) and four algorithm labels (`C`, `P`, `B`, `BS`). Seed-29 manifest SHA-256 is `605f401985c92a87327e88ed29fdf75bab65559d5195e3592b696cff0559148e`.
-- **FAILURES:** None recorded.
-- **FIXES:** Added deterministic scenario definitions, manifest hashing, and sample-count/stdev aggregation.
+- **STATUS:** ACTIVE
+- **FILES:** Exact S0–S16 registry and schema, paired C/P/B/BS runner, mandatory per-run artifact writer, batch manifest, aggregation, launchers, focused tests, and `docs/EXPERIMENTS.md`.
+- **COMMANDS:** Focused pure gate with repository-local pytest temp root; clean-worktree development matrix pending the implementation commit.
+- **TESTS:** 8 experiment tests pass, covering exact scenario semantics, deterministic manifest hashing, descriptive statistics/CI, non-finite refusal, scenario realization, specialized-world refusal, and all five mandatory artifacts.
+- **MEASUREMENTS:** The matrix supports lightweight S0–S13 with arbitrary paired seeds; S14–S16 are routed to specialized integration runs rather than approximated.
+- **FAILURES:** The default Windows pytest temp root was ACL-denied; repository-local ignored `logs/pytest_tmp` succeeds. No full development matrix has run from a clean commit yet.
+- **FIXES:** Replaced the generated factorial placeholder registry, added exact conditions and complete statistics, and implemented auditable per-trial execution.
 - **COMMIT:** Pending.
-- **REMAINING:** C/P/B/BS scenarios S0–S16 and non-cherry-picked evidence pipeline.
+- **REMAINING:** Commit, run clean P/B/BS checkpoint smoke, then execute the paired development matrix and specialized S14–S16 runs.
 
 ## Phase 13 — information-gathering experiment
 

@@ -33,8 +33,20 @@ selected only for success.
 
 ## Phase 12 framework
 
-The framework adds a deterministic S0–S16 registry, explicit C/P/B/BS labels, a
-seed/checkpoint-addressed manifest, and finite numeric aggregation with sample
-counts and standard deviations. It is Kit-free and does not synthesize missing
-evidence. Use `scripts/run_experiment_manifest.py` to generate the ignored
-manifest under `logs/experiments/`.
+The framework defines the exact S0–S16 scenario names and explicit condition
+fields for GNSS, flow, surface, wind, noise, latency, inspection, and world.
+`scripts/run_experiments.bat` executes paired C/P/B/BS trials in the lightweight
+evaluation core for S0–S13. Every trial writes `manifest.json`, `metrics.json`,
+`telemetry.csv`, `events.csv`, and `transitions.csv`; failed missions remain in
+the aggregate. S14–S16 deliberately require their counterexample, inspection,
+and Bennett integration runners instead of being silently approximated.
+
+Aggregation reports n, failures, mean, median, sample standard deviation,
+minimum, maximum, and two-sided 95% Student-t confidence intervals. The runner
+rejects dirty worktrees and immutable output-directory reuse. This Kit-free
+matrix is economical development evidence; final physical-Isaac mission runs
+remain a separate acceptance gate.
+
+```powershell
+.\scripts\run_experiments.bat --scenarios S0 S1 S4 S7 S12 --seeds 29 30 31
+```
