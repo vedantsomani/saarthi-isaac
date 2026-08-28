@@ -48,7 +48,7 @@ def test_point_config_is_strict_matched_and_budgeted(tmp_path: Path) -> None:
     assert config.observation_size == 28
     assert config.model_input_size == ObservationLayout.for_mode("belief").size == 32
     assert config.hidden_sizes == (64, 64)
-    assert config.total_environment_steps == 163_840
+    assert config.total_environment_steps == 983_040
     duplicate = tmp_path / "duplicate.yaml"
     duplicate.write_text("seed: 1\nseed: 2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate"):

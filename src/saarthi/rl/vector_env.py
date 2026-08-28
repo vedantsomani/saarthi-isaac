@@ -15,6 +15,20 @@ from .config import RlEnvironmentConfig
 from .torch_controller import TorchControlGains, compute_geometric_wrench
 
 
+def curriculum_difficulty(level: int, max_level: int) -> float:
+    """Map the inclusive curriculum levels onto an exact ``[0, 1]`` scale."""
+
+    if type(level) is not int or type(max_level) is not int or max_level < 1 or not 0 <= level <= max_level:
+        raise ValueError("curriculum level is out of bounds")
+    return level / max_level
+
+
+def curriculum_goal_separation_rad(level: int, max_level: int) -> float:
+    """Increase start/goal crossing difficulty from 60 to 180 degrees."""
+
+    return math.pi * (1.0 / 3.0 + 2.0 / 3.0 * curriculum_difficulty(level, max_level))
+
+
 @dataclass(frozen=True, slots=True)
 class ObservationLayout:
     mode: str
@@ -77,7 +91,7 @@ class VectorizedNavigationCore:
         self.reset()
 
     def set_curriculum_level(self, level: int) -> None:
-        if type(level) is not int or not 0 <= level <= self.config.max_curriculum_level: raise ValueError("curriculum level is out of bounds")
+        curriculum_difficulty(level, self.config.max_curriculum_level)
         self.curriculum_level = level
 
     def _ids(self, env_ids: Iterable[int] | torch.Tensor | None) -> torch.Tensor:
@@ -105,12 +119,14 @@ class VectorizedNavigationCore:
         start_xy = torch.cat((start_radius * torch.cos(start_angle), start_radius * torch.sin(start_angle)), -1)
         start_z = .65 + .30 * self._uniform(ids, 3)
         self._truth_position[ids] = torch.cat((start_xy, start_z), -1)
-        goal_angle = start_angle + math.pi + .6 * (self._uniform(ids, 4) - .5)
+        difficulty = curriculum_difficulty(self.curriculum_level, self.config.max_curriculum_level)
+        separation = curriculum_goal_separation_rad(self.curriculum_level, self.config.max_curriculum_level)
+        perturbation_scale = 0.1 + 0.9 * difficulty
+        goal_angle = start_angle + separation + .6 * perturbation_scale * (self._uniform(ids, 4) - .5)
         goal_radius = self.config.start_goal_radius_m * (.8 + .2 * self._uniform(ids, 5))
         self._goal_position[ids] = torch.cat((goal_radius * torch.cos(goal_angle), goal_radius * torch.sin(goal_angle), .65 + .30 * self._uniform(ids, 6)), -1)
         self._truth_obstacle[ids] = torch.tensor((.55, 0., .65), device=self.device).expand(count, 3)
         self._texture_center[ids] = self._goal_position[ids, :2] + self._normal(ids, 7, 2) * .30; self._texture_radius[ids] = .65 + .45 * self._uniform(ids, 8).squeeze(-1)
-        difficulty = (self.curriculum_level + 1) / (self.config.max_curriculum_level + 1)
         wind_direction = self._normal(ids, 9, 2); wind_direction /= torch.linalg.vector_norm(wind_direction, dim=-1, keepdim=True).clamp_min(1e-9)
         wind_magnitude = self.config.wind_force_n * difficulty * (.3 + .7 * self._uniform(ids, 14))
         self._wind_base_force[ids] = torch.cat((wind_direction * wind_magnitude, torch.zeros(count, 1, device=self.device)), -1)
@@ -125,7 +141,7 @@ class VectorizedNavigationCore:
     def _acquire_sensors(self, ids: torch.Tensor) -> None:
         self._gnss_available[ids] = (~((self._time_s[ids] >= self._gnss_start_s[ids]) & (self._time_s[ids] < self._gnss_end_s[ids]))).float()
         textured = torch.linalg.vector_norm(self._truth_position[ids, :2] - self._texture_center[ids], dim=-1) <= self._texture_radius[ids]
-        difficulty = (self.curriculum_level + 1) / (self.config.max_curriculum_level + 1)
+        difficulty = curriculum_difficulty(self.curriculum_level, self.config.max_curriculum_level)
         dropout = self._uniform(ids, 20).squeeze(-1) < self.config.flow_dropout_probability * difficulty
         valid = textured & ~dropout
         degradation = difficulty * self._uniform(ids, 25).squeeze(-1)
@@ -163,6 +179,6 @@ class VectorizedNavigationCore:
         self._estimate_velocity = torch.where(available, gnss_velocity, denied_velocity)
         self._previous_range_measurement = self._range_measurement.clone(); self._belief_variance = (self._belief_variance + .012 * dt * (1 + self.curriculum_level) - (.018 * self._gnss_available + .015 * self._flow_quality)[:, None] * dt).clamp(.0025, 9)
         distance = torch.linalg.vector_norm(self._goal_position - self._truth_position, dim=-1); clearance = torch.linalg.vector_norm(self._truth_position - self._truth_obstacle, dim=-1) - self.config.obstacle_radius_m - self.config.drone_radius_m; collision = clearance <= self.config.collision_margin_m; goal = distance <= self.config.goal_tolerance_m; out = (self._truth_position[:, 2] < .08) | (self._truth_position[:, 2] > 2.5) | (torch.linalg.vector_norm(self._truth_position[:, :2], dim=-1) > self.config.env_spacing_m * .45)
-        terms = {"progress": self.config.reward_progress * (self._previous_distance - distance), "goal": self.config.reward_goal * goal.float(), "collision": self.config.reward_collision * collision.float(), "boundary": self.config.reward_collision * out.float(), "safety": self.config.reward_safety * torch.relu(self.config.collision_margin_m + .25 - clearance), "control": self.config.reward_control * action.square().mean(-1), "time": torch.full_like(distance, self.config.reward_time * dt), "uncertainty": self.config.reward_uncertainty * self._belief_variance.sum(-1) * dt}
+        terms = {"progress": self.config.reward_progress * (self._previous_distance - distance), "goal": self.config.reward_goal * goal.float(), "collision": self.config.reward_collision * collision.float(), "boundary": self.config.reward_collision * out.float(), "safety": self.config.reward_safety * torch.relu(self.config.safety_clearance_m - clearance), "control": self.config.reward_control * action.square().mean(-1), "time": torch.full_like(distance, self.config.reward_time), "uncertainty": self.config.reward_uncertainty * self._belief_variance.sum(-1) * dt}
         self._previous_distance = distance; self._last_action = action; self._last_wind_force = wind
         return StepResult(self._observation(), torch.stack(tuple(terms.values())).sum(0), collision | goal | out, self._step >= self.config.max_episode_steps, terms, {"controller_thrust_n": thrust, "controller_moment_nm": moment, "applied_wind_force_n": wind, "sensor_gnss_available": self._gnss_available, "sensor_flow_quality": self._flow_quality, "evaluator_collision_clearance_m": clearance, "evaluator_distance_to_goal_m": distance})

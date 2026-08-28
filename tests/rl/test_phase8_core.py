@@ -10,6 +10,7 @@ import torch
 
 from saarthi.control import GeometricPositionController
 from saarthi.rl import ObservationLayout, RlEnvironmentConfig, TorchControlGains, VectorizedNavigationCore, compute_geometric_wrench, load_rl_environment_config, quaternion_xyzw_to_wxyz
+from saarthi.rl.vector_env import curriculum_difficulty, curriculum_goal_separation_rad
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,9 +34,11 @@ def test_yaml_is_strict_and_default_is_representable(tmp_path: Path) -> None:
     with pytest.raises(ValueError): RlEnvironmentConfig(seed=2_000_000_001)
     with pytest.raises(ValueError): RlEnvironmentConfig(max_vram_mib=7169)
     with pytest.raises(ValueError): RlEnvironmentConfig(reward_time=0.0)
+    with pytest.raises(ValueError, match="refusal"): RlEnvironmentConfig(reward_time=-0.001)
     with pytest.raises(ValueError): RlEnvironmentConfig(position_noise_std_m=-0.1)
     with pytest.raises(ValueError): RlEnvironmentConfig(episode_length_s=1e308, sim_dt_s=1e-308)
     with pytest.raises(ValueError, match="overlap"): RlEnvironmentConfig(start_goal_radius_m=0.7)
+    with pytest.raises(ValueError, match="safety_clearance"): RlEnvironmentConfig(safety_clearance_m=0.05)
     with pytest.raises(ValueError, match="spacing"): RlEnvironmentConfig(env_spacing_m=3.0)
     with pytest.raises(ValueError): RlEnvironmentConfig(gyro_noise_std_rps=math.inf)
 
@@ -102,6 +105,23 @@ def test_reset_geometry_fault_schedule_and_curriculum_are_bounded() -> None:
     assert observation.shape == (env.num_envs, env.layout.size) and torch.isfinite(observation).all()
 
 
+def test_curriculum_starts_fault_free_and_ends_at_full_crossing_task() -> None:
+    env = VectorizedNavigationCore(_cfg(gnss_denial_probability=1.0))
+    assert curriculum_difficulty(0, 2) == 0.0
+    assert curriculum_difficulty(1, 2) == 0.5
+    assert curriculum_difficulty(2, 2) == 1.0
+    assert curriculum_goal_separation_rad(0, 2) == pytest.approx(math.pi / 3)
+    assert curriculum_goal_separation_rad(2, 2) == pytest.approx(math.pi)
+    assert torch.equal(env._wind_base_force, torch.zeros_like(env._wind_base_force))
+    assert torch.all(env._gnss_start_s > env.config.episode_length_s)
+    start_angle = torch.atan2(env._truth_position[:, 1], env._truth_position[:, 0])
+    goal_angle = torch.atan2(env._goal_position[:, 1], env._goal_position[:, 0])
+    separation = torch.remainder(goal_angle - start_angle, 2 * math.pi)
+    assert torch.all((separation > math.pi / 3 - 0.031) & (separation < math.pi / 3 + 0.031))
+    with pytest.raises(ValueError, match="curriculum"):
+        curriculum_difficulty(3, 2)
+
+
 def test_denial_uses_estimate_texture_changes_flow_and_obstacle_is_noisy() -> None:
     env = VectorizedNavigationCore(_cfg())
     env._gnss_start_s[:] = 0.; env._gnss_end_s[:] = 99.
@@ -122,6 +142,12 @@ def test_action_has_horizontal_force_response_reward_audit_and_no_truth_policy_l
     start = env._truth_position.clone(); result = env.step(torch.tensor([[1., 0., 0.]] * env.num_envs))
     assert torch.any(torch.abs(env._truth_position[:, 0] - start[:, 0]) > 1e-6)
     assert set(result.reward_terms) == {"progress", "goal", "collision", "boundary", "safety", "control", "time", "uncertainty"}
+    assert torch.equal(result.reward_terms["time"], torch.full((env.num_envs,), env.config.reward_time))
+    expected_safety = env.config.reward_safety * torch.relu(
+        env.config.safety_clearance_m - result.info["evaluator_collision_clearance_m"]
+    )
+    assert torch.equal(result.reward_terms["safety"], expected_safety)
+    assert env.config.reward_time * env.config.max_episode_steps < env.config.reward_collision
     assert torch.equal(result.reward, torch.stack(tuple(result.reward_terms.values())).sum(0))
     assert all("truth" not in key for key in result.info)
     assert all(key.startswith(("controller_", "applied_", "sensor_", "evaluator_")) for key in result.info)

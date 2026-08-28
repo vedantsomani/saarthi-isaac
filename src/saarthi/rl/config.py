@@ -57,6 +57,7 @@ class RlEnvironmentConfig:
     drone_radius_m: float = 0.06
     obstacle_radius_m: float = 0.30
     collision_margin_m: float = 0.05
+    safety_clearance_m: float = 0.70
     start_goal_radius_m: float = 1.5
     goal_tolerance_m: float = 0.18
     wind_force_n: float = 0.035
@@ -91,7 +92,7 @@ class RlEnvironmentConfig:
             raise ValueError("num_envs, decimation, and max_curriculum_level are out of bounds")
         for name in (
             "episode_length_s", "sim_dt_s", "env_spacing_m", "max_action_speed_mps", "local_goal_horizon_s",
-            "mass_kg", "gravity_mps2", "drone_radius_m", "obstacle_radius_m", "collision_margin_m",
+            "mass_kg", "gravity_mps2", "drone_radius_m", "obstacle_radius_m", "collision_margin_m", "safety_clearance_m",
             "start_goal_radius_m", "goal_tolerance_m", "wind_force_n", "gust_period_s", "position_noise_std_m",
             "velocity_noise_std_mps", "range_noise_std_m", "gyro_noise_std_rps", "flow_dropout_probability", "gnss_denial_probability",
             "gnss_denial_min_s", "gnss_denial_max_s", "flow_degraded_quality", "reward_progress", "reward_goal",
@@ -111,6 +112,7 @@ class RlEnvironmentConfig:
             "drone_radius_m": (0.001, 2.0),
             "obstacle_radius_m": (0.01, 10.0),
             "collision_margin_m": (0.0, 2.0),
+            "safety_clearance_m": (0.001, 5.0),
             "start_goal_radius_m": (0.1, 40.0),
             "goal_tolerance_m": (0.001, 5.0),
             "wind_force_n": (0.0, 10.0),
@@ -124,6 +126,8 @@ class RlEnvironmentConfig:
             _bounded(getattr(self, name), name, lower, upper)
         if self.start_goal_radius_m <= self.goal_tolerance_m:
             raise ValueError("start_goal_radius_m must exceed goal_tolerance_m")
+        if self.safety_clearance_m <= self.collision_margin_m:
+            raise ValueError("safety_clearance_m must exceed collision_margin_m")
         # Starts and goals are sampled at >= 0.8R around the environment
         # origin.  The replicated obstacle is centred 0.55 m from that origin.
         minimum_obstacle_separation = 0.8 * self.start_goal_radius_m - 0.55
@@ -148,6 +152,8 @@ class RlEnvironmentConfig:
         ratio = self.episode_length_s / policy_dt
         if not math.isfinite(policy_dt) or policy_dt <= 0 or policy_dt > self.episode_length_s or not math.isfinite(ratio) or ratio > 100_000:
             raise ValueError("policy timestep is not representable")
+        if self.reward_time * math.ceil(ratio) >= self.reward_collision:
+            raise ValueError("full-episode refusal must be worse than collision")
 
     @property
     def policy_dt_s(self) -> float:

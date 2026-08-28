@@ -196,13 +196,15 @@ def child_main(num_envs: int, steps: int, warmup_steps: int, config_path: str) -
         if torch.cuda.is_available(): torch.cuda.synchronize()
         elapsed = time.perf_counter() - start
         final_position = env.root_positions_w
-        mean_motion_m = torch.linalg.vector_norm(final_position - initial_position, dim=-1).mean().item()
+        displacement = final_position - initial_position
+        mean_motion_m = torch.linalg.vector_norm(displacement, dim=-1).mean().item()
+        mean_displacement_enu_m = displacement.mean(dim=0).detach().cpu().tolist()
         mean_thrust_n = env.last_controller_thrust_n.mean().item()
         if not outputs_finite:
             raise RuntimeError("physical benchmark produced a non-finite state, observation, reward, or wrench")
         if mean_motion_m <= 1.0e-6:
             raise RuntimeError("physical benchmark did not respond to its bounded local-goal action")
-        print(json.dumps({"phase8_child": True, "num_envs": num_envs, "seed": source.seed, "steps": steps, "warmup_steps": warmup_steps, "elapsed_s": elapsed, "effective_env_steps": num_envs * steps, "vector_steps_per_s": num_envs * steps / elapsed, "vram_mib": nvidia_smi_mib(), "device": str(env.device), "robot_mass_kg": env.robot_mass_kg, "outputs_finite": outputs_finite, "mean_motion_m": mean_motion_m, "mean_controller_thrust_n": mean_thrust_n, "torch_version": torch.__version__}), flush=True)
+        print(json.dumps({"phase8_child": True, "num_envs": num_envs, "seed": source.seed, "steps": steps, "warmup_steps": warmup_steps, "elapsed_s": elapsed, "effective_env_steps": num_envs * steps, "vector_steps_per_s": num_envs * steps / elapsed, "vram_mib": nvidia_smi_mib(), "device": str(env.device), "robot_mass_kg": env.robot_mass_kg, "outputs_finite": outputs_finite, "mean_motion_m": mean_motion_m, "mean_displacement_enu_m": mean_displacement_enu_m, "mean_controller_thrust_n": mean_thrust_n, "torch_version": torch.__version__}), flush=True)
         return 0
     finally:
         if env is not None:

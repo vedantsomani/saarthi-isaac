@@ -33,8 +33,20 @@ noise, and wind/gust vary deterministically by a stateless
 `(seed, environment, episode, step, field)` key. Textured/observable regions
 support flow; untextured regions do not. The reward logs independent progress,
 goal, collision, boundary, safety, control, time, and uncertainty terms.
-Progress/goal reward and time/boundary penalties keep refusal or arena escape
-from being a reward optimum.
+Progress/goal reward and per-decision time/boundary penalties keep refusal or
+arena escape from being a reward optimum. Configuration validation requires a
+full timeout's cumulative time penalty to be worse than collision.
+The safety term is a continuous surface-clearance penalty inside the configured
+0.70 m envelope, substantially outside the 0.05 m collision margin, so lateral
+or vertical detours receive learning signal before contact.
+
+The three-level curriculum has an exact difficulty scale of 0, 0.5, and 1.
+Level 0 has no injected wind, flow dropout/degradation, or GNSS denial and uses
+a roughly 60-degree start/goal chord so PPO first learns physical goal
+interception. Level 1 uses a roughly 120-degree chord and half-strength faults;
+level 2 restores the original roughly 180-degree, opposite-side obstacle
+crossing task and the full configured fault/wind distributions. Evaluation is
+always performed after a reset at level 2.
 
 Run pure checks without Kit:
 

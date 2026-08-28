@@ -24,7 +24,7 @@ from isaaclab.utils.configclass import configclass
 from .config import RlEnvironmentConfig
 from .frames import quaternion_xyzw_to_wxyz
 from .torch_controller import TorchControlGains, compute_geometric_wrench
-from .vector_env import ObservationLayout
+from .vector_env import ObservationLayout, curriculum_difficulty, curriculum_goal_separation_rad
 
 
 _OBSTACLE_OFFSET_ENU_M = (0.55, 0.0, 0.65)
@@ -93,6 +93,7 @@ class LightweightNavigationEnvCfg(DirectRLEnvCfg):
     drone_radius_m = 0.06
     obstacle_radius_m = 0.30
     collision_margin_m = 0.05
+    safety_clearance_m = 0.70
     start_goal_radius_m = 1.5
     goal_tolerance_m = 0.18
     wind_force_n = 0.035
@@ -153,6 +154,7 @@ def make_isaac_env_cfg(
         "drone_radius_m",
         "obstacle_radius_m",
         "collision_margin_m",
+        "safety_clearance_m",
         "start_goal_radius_m",
         "goal_tolerance_m",
         "wind_force_n",
@@ -245,13 +247,12 @@ class LightweightNavigationEnv(DirectRLEnv):
         self._robot = self.scene.rigid_objects["drone"]
 
     def set_curriculum_level(self, level: int) -> None:
-        if type(level) is not int or not 0 <= level <= self.cfg.max_curriculum_level:
-            raise ValueError("curriculum level is out of bounds")
+        curriculum_difficulty(level, self.cfg.max_curriculum_level)
         self.cfg.curriculum_level = level
         self._observation_valid[:] = False
 
     def _difficulty(self) -> float:
-        return (self.cfg.curriculum_level + 1) / (self.cfg.max_curriculum_level + 1)
+        return curriculum_difficulty(self.cfg.curriculum_level, self.cfg.max_curriculum_level)
 
     def _uniform(self, ids: torch.Tensor, field: int, columns: int = 1) -> torch.Tensor:
         col = torch.arange(columns, dtype=torch.float64, device=self.device).unsqueeze(0)
@@ -427,12 +428,21 @@ class LightweightNavigationEnv(DirectRLEnv):
 
     def _get_dones(self):
         distance, clearance, goal, collision, boundary = self._evaluator_geometry()
+        position = self._robot.data.root_pos_w.torch
+        horizontal_from_origin = torch.linalg.vector_norm(
+            position[:, :2] - self.scene.env_origins[:, :2], dim=-1
+        )
         self.extras["evaluator"] = {
             "goal": goal.clone(),
             "collision": collision.clone(),
             "boundary": boundary.clone(),
             "distance_to_goal_m": distance.clone(),
             "obstacle_clearance_m": clearance.clone(),
+            "boundary_low_altitude": (position[:, 2] < 0.08).clone(),
+            "boundary_high_altitude": (position[:, 2] > 2.5).clone(),
+            "boundary_horizontal": (
+                horizontal_from_origin > self.cfg.scene.env_spacing * 0.45
+            ).clone(),
         }
         return goal | collision | boundary, self.episode_length_buf >= self.max_episode_length - 1
 
@@ -444,9 +454,9 @@ class LightweightNavigationEnv(DirectRLEnv):
             "goal": self.cfg.reward_goal * goal.float(),
             "collision": self.cfg.reward_collision * collision.float(),
             "boundary": self.cfg.reward_collision * boundary.float(),
-            "safety": self.cfg.reward_safety * torch.relu(self.cfg.collision_margin_m + 0.25 - clearance),
+            "safety": self.cfg.reward_safety * torch.relu(self.cfg.safety_clearance_m - clearance),
             "control": self.cfg.reward_control * self._actions.square().mean(-1),
-            "time": torch.full_like(distance, self.cfg.reward_time * self.step_dt),
+            "time": torch.full_like(distance, self.cfg.reward_time),
             "uncertainty": self.cfg.reward_uncertainty * self._belief_variance.sum(-1) * self.step_dt,
         }
         for name, value in terms.items():
@@ -478,7 +488,13 @@ class LightweightNavigationEnv(DirectRLEnv):
         start_xy = torch.cat((start_radius * torch.cos(start_angle), start_radius * torch.sin(start_angle)), dim=-1)
         start_z = 0.65 + 0.30 * self._uniform(env_ids, 42)
         start_position = origins + torch.cat((start_xy, start_z), dim=-1)
-        goal_angle = start_angle + math.pi + 0.6 * (self._uniform(env_ids, 43) - 0.5)
+        separation = curriculum_goal_separation_rad(
+            self.cfg.curriculum_level, self.cfg.max_curriculum_level
+        )
+        perturbation_scale = 0.1 + 0.9 * self._difficulty()
+        goal_angle = start_angle + separation + 0.6 * perturbation_scale * (
+            self._uniform(env_ids, 43) - 0.5
+        )
         goal_radius = self.cfg.start_goal_radius_m * (0.8 + 0.2 * self._uniform(env_ids, 44))
         goal_position = origins + torch.cat(
             (

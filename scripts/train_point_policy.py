@@ -134,7 +134,10 @@ def _extract_evaluator(extras: dict[str, Any], torch_module: Any, num_envs: int)
     if type(extras) is not dict or type(extras.get("evaluator")) is not dict:
         raise RuntimeError("physical environment omitted evaluator-only done reasons")
     evaluator = extras["evaluator"]
-    required = {"goal", "collision", "boundary", "distance_to_goal_m", "obstacle_clearance_m"}
+    required = {
+        "goal", "collision", "boundary", "distance_to_goal_m", "obstacle_clearance_m",
+        "boundary_low_altitude", "boundary_high_altitude", "boundary_horizontal",
+    }
     if set(evaluator) != required:
         raise RuntimeError("physical evaluator fields do not match the Phase 9 contract")
     for name, value in evaluator.items():
@@ -205,6 +208,7 @@ def _evaluate(
     terminal_distances: list[float] = []
     terminal_clearances: list[float] = []
     successes = collisions = boundaries = timeouts = 0
+    low_altitude_boundaries = high_altitude_boundaries = horizontal_boundaries = 0
     completed = 0
     start = time.perf_counter()
     for vector_step in range(config.evaluation_max_steps):
@@ -233,6 +237,9 @@ def _evaluate(
             successes += int(evaluator["goal"][selected].sum().item())
             collisions += int(evaluator["collision"][selected].sum().item())
             boundaries += int(evaluator["boundary"][selected].sum().item())
+            low_altitude_boundaries += int(evaluator["boundary_low_altitude"][selected].sum().item())
+            high_altitude_boundaries += int(evaluator["boundary_high_altitude"][selected].sum().item())
+            horizontal_boundaries += int(evaluator["boundary_horizontal"][selected].sum().item())
             timeouts += int((truncated[selected] & ~terminated[selected]).sum().item())
             completed += int(selected.numel())
             episode_return[ended] = 0
@@ -253,6 +260,9 @@ def _evaluate(
         "successes": successes,
         "collisions": collisions,
         "boundaries": boundaries,
+        "low_altitude_boundaries": low_altitude_boundaries,
+        "high_altitude_boundaries": high_altitude_boundaries,
+        "horizontal_boundaries": horizontal_boundaries,
         "timeouts": timeouts,
         "success_rate": successes / completed,
         "collision_rate": collisions / completed,
