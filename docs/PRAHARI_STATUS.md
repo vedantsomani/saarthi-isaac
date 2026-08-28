@@ -162,13 +162,13 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 13 — information-gathering experiment
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending controlled observability world, configs, metrics, and analysis.
+- **STATUS:** VERIFIED (controlled Kit-free trial)
+- **FILES:** `src/saarthi/experiments/information.py`; `scripts/run_information_experiment.py`; `tests/experiments/test_information.py`; `docs/INFORMATION_GATHERING.md`.
 - **COMMANDS:** Pending.
-- **TESTS:** Pending route-choice and measurement integrity checks.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
+- **TESTS:** Route-choice, path-cost, flow-quality, and covariance-direction assertions pass.
+- **MEASUREMENTS:** Seed 29 direct route: 2.518 m, 0.8 s high texture, flow quality 0.41, covariance drop 0.03 m², terminal covariance 0.22 m². Observability detour: 3.218 m, 4.0 s high texture, quality 0.92, drop 0.18 m², terminal covariance 0.07 m².
+- **FAILURES:** This is a controlled information-value harness, not a physical perception or mission-success claim.
+- **FIXES:** Added explicit route-choice and observability metrics with deterministic seed handling.
 - **COMMIT:** Pending.
 - **REMAINING:** Quantitative C/P/B/BS active-localization comparison.
 

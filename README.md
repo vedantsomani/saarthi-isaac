@@ -44,6 +44,8 @@ The identical-checkpoint PRAHARI shield ablation is documented in
 [`docs/SHIELDED_POLICY.md`](docs/SHIELDED_POLICY.md).
 The fixed S0–S16 matched experiment registry and aggregation contract are
 documented in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
+The controlled observability route-choice trial is documented in
+[`docs/INFORMATION_GATHERING.md`](docs/INFORMATION_GATHERING.md).
 
 ## Verified Saarthi v0.1 baseline
 
