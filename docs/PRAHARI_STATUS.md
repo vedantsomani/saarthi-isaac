@@ -138,15 +138,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 11 — shielded RL
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending B/BS integration and telemetry.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending identical-checkpoint shield ablation.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
+- **STATUS:** VERIFIED (limited negative ablation)
+- **FILES:** `scripts/evaluate_shielded_policy.py/.bat`; `docs/SHIELDED_POLICY.md`; ignored paired summary and intervention CSV.
+- **COMMANDS:** Bundled-Python shield smoke and full matched run via `scripts\\evaluate_shielded_policy.bat`.
+- **TESTS:** Smoke and full deterministic paired evaluations passed using the strict B checkpoint readback; no retraining or checkpoint mutation occurred.
+- **MEASUREMENTS:** Full 128 episodes, 32 environments, seed 29. Direct B: 0 successes, 7 collisions, 121 horizontal boundaries. Shielded B: 0 successes, 6 collisions, 122 horizontal boundaries. 12,704 shield evaluations, 746 interventions (5.872%), 57.92 us mean and 985.3 us maximum decision latency; 331 modifications, 282 overrides, 133 failsafes, 133 residual violations.
+- **FAILURES:** The shielded run remains a negative mission-success result (0/128); residual monitor violations and boundary outcomes show the shield does not make this learned policy safe by itself.
+- **FIXES:** Added deterministic B/BS paired evaluation, SI navigation-intent conversion, bounded P1-P8 runtime checks, and non-PASS intervention telemetry with checkpoint hash pairing.
 - **COMMIT:** Pending.
-- **REMAINING:** Measure safety benefit, interventions, latency, and efficiency cost.
+- **REMAINING:** Phase 12 must generalize matched manifests and scenario aggregation.
 
 ## Phase 12 — experiment framework
 

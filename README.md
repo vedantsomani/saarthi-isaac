@@ -40,6 +40,8 @@ The matched-capacity point-estimate PPO contract, launcher, and artifact schema
 are documented in [`docs/POINT_POLICY.md`](docs/POINT_POLICY.md).
 The matched belief-conditioned policy and negative covariance-ablation result
 are documented in [`docs/BELIEF_POLICY.md`](docs/BELIEF_POLICY.md).
+The identical-checkpoint PRAHARI shield ablation is documented in
+[`docs/SHIELDED_POLICY.md`](docs/SHIELDED_POLICY.md).
 
 ## Verified Saarthi v0.1 baseline
 
