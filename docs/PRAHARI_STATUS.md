@@ -193,20 +193,20 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **MEASUREMENTS:** Configured t=4 s wind 3.713 m/s with 0.6755 N hover-relative reference drag; replay t=12 s wind 5.0 m/s, gust 8.0 m/s. Live: 28.0 °C, 97760 Pa, 2.65 m/s from 259°, gust 4.5 m/s, cloud 0.91, visibility 10120 m, code 3.
 - **FAILURES:** The former class emitted only a synthetic force/visibility triple and lacked provider, replay, live fallback, meteorological direction, or relative-air drag. Live model data is not campus microclimate truth.
 - **FIXES:** Implemented deterministic providers and explicit physical translation while keeping optional network failure nonfatal and credential-free.
-- **COMMIT:** Pending.
+- **COMMIT:** `8e2ee38` (`prahari: add deterministic and live weather providers`).
 - **REMAINING:** Phase 20 must display source/wind/gust and use the force through the physical simulation path; visual fog/rain is best-effort.
 
 ## Phase 16 — manual, HOLD, and AUTO flight control
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending shared command API, modes, input mappings, UI integration, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending mode switching, setpoint generation, and no-teleportation coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** DISARMED/MANUAL/HOLD/AUTO/RTL/LAND/FAILSAFE, keyboard, and UI.
+- **STATUS:** VERIFIED (pure command/controller gate; visible Isaac UI remains Phase 20)
+- **FILES:** Shared `FlightCommandAPI`; preserved seven-mode transition table; keyboard/button registries; shield-approved physical setpoint adapter; yaw-capable geometric controller; deterministic contract launcher; 11 focused control tests; `docs/CONTROL_MODES.md`.
+- **COMMANDS:** `scripts\run_control_contract.bat`; bundled-Python focused pytest with a repository-local `--basetemp` and disabled cache provider.
+- **TESTS:** 43 control/controller/navigation tests pass; the complete pure suite passes 363 tests with one Isaac-marked test deselected. Coverage includes all preserved names, allowed/rejected transitions, exact key/button surfaces, common UI/keyboard authority, arm/manual/HOLD/AUTO/RTL/LAND flows, inconsistent takeoff/HOLD rejection, shield composition, position/yaw setpoints, finite wrench generation, and no position mutation.
+- **MEASUREMENTS:** The deterministic nine-command trace ends DISARMED/unarmed, records finite thrust/moment outputs for executable manual/HOLD intents, and reports `position_was_not_mutated=true`.
+- **FAILURES:** The first combined test invocation reported 38 passes plus a pytest setup error because the user temp/cache paths denied access. The original placeholder stopped at a velocity intent and did not demonstrate a controller target.
+- **FIXES:** Reran with an ignored repository-local base temp and no cache provider; added an SI-unit physical target adapter and optional yaw target to the existing wrench controller.
+- **COMMIT:** Milestone subject `prahari: add manual flight control contract` (use `git log` for the hash).
+- **REMAINING:** Phase 20 must bind the existing button/key registries to the visible Isaac panel and demonstrate physical keyboard/UI flight. RTL/LAND execution is supplied by the mission layer rather than the generic velocity adapter.
 
 ## Phase 17 — infrastructure assessment mission
 

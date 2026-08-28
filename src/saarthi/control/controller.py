@@ -77,6 +77,7 @@ class GeometricPositionController:
         angular_velocity_body: Vector3,
         target: Vector3,
         mass: float,
+        target_yaw_rad: float = 0.0,
     ) -> ControlCommand:
         error = tuple(target[i] - position[i] for i in range(3))
         acceleration = [
@@ -90,7 +91,9 @@ class GeometricPositionController:
         desired_force = (acceleration[0], acceleration[1], acceleration[2] + self.gravity)
         desired_b3 = _normalize(desired_force)
 
-        desired_heading = (1.0, 0.0, 0.0)
+        if not math.isfinite(target_yaw_rad):
+            raise ValueError("target_yaw_rad must be finite")
+        desired_heading = (math.cos(target_yaw_rad), math.sin(target_yaw_rad), 0.0)
         desired_b2 = _normalize(_cross(desired_b3, desired_heading))
         if _norm(desired_b2) < 1e-6:
             desired_b2 = (0.0, 1.0, 0.0)
@@ -132,4 +135,3 @@ class GeometricPositionController:
             thrust / 4 + arm_gain * roll + arm_gain * pitch - yaw_gain * yaw,
         )
         return tuple(max(0.0, value) for value in values)  # type: ignore[return-value]
-
