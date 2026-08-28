@@ -42,6 +42,8 @@ The matched belief-conditioned policy and negative covariance-ablation result
 are documented in [`docs/BELIEF_POLICY.md`](docs/BELIEF_POLICY.md).
 The identical-checkpoint PRAHARI shield ablation is documented in
 [`docs/SHIELDED_POLICY.md`](docs/SHIELDED_POLICY.md).
+The fixed S0–S16 matched experiment registry and aggregation contract are
+documented in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
 
 ## Verified Saarthi v0.1 baseline
 

@@ -150,13 +150,13 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 12 — experiment framework
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending scenario registry, runner, manifests, aggregation, statistics, plots, and tests.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending matched-seed and aggregation reproducibility.
-- **MEASUREMENTS:** None.
+- **STATUS:** VERIFIED (framework plumbing; scenarios pending)
+- **FILES:** `src/saarthi/experiments/framework.py`; `scripts/run_experiment_manifest.py`; `tests/experiments/test_framework.py`; `docs/EXPERIMENTS.md`.
+- **COMMANDS:** Bundled-Python manifest generation via `scripts\\run_experiment_manifest.py`.
+- **TESTS:** Framework tests pass; registry order, deterministic manifest hashing, and finite aggregation spread are covered.
+- **MEASUREMENTS:** Fixed registry contains 17 scenarios (`S0`–`S16`) and four algorithm labels (`C`, `P`, `B`, `BS`). Seed-29 manifest SHA-256 is `605f401985c92a87327e88ed29fdf75bab65559d5195e3592b696cff0559148e`.
 - **FAILURES:** None recorded.
-- **FIXES:** None.
+- **FIXES:** Added deterministic scenario definitions, manifest hashing, and sample-count/stdev aggregation.
 - **COMMIT:** Pending.
 - **REMAINING:** C/P/B/BS scenarios S0–S16 and non-cherry-picked evidence pipeline.
 
