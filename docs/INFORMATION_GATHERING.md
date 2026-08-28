@@ -18,3 +18,12 @@ before/after, terminal error, mission success, and interventions.
 
 This is a controlled active-localization analysis harness, not physical Isaac
 flight evidence and not a claim about real-world perception.
+
+The clean `information_matrix_9bb610c` run used paired seeds 29–38. Both
+scripted controls succeeded 10/10: the direct route measured 2.94 m and no
+covariance reduction; the high-texture detour measured 3.36 m and a mean
+0.092435 m² covariance reduction. C/P/B/BS all achieved 0/10 mission success.
+P, B, and BS crossed the detour threshold 10/10, while C did not. Because P has
+no covariance input and the learned variants failed to reach the goal, this is
+not evidence that belief conditioning caused active localization. BS made no
+interventions, so B and BS were identical in this controlled condition.

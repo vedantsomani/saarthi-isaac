@@ -162,15 +162,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 13 — information-gathering experiment
 
-- **STATUS:** ACTIVE
+- **STATUS:** VERIFIED (negative controlled result)
 - **FILES:** `src/saarthi/experiments/information.py`; `scripts/run_information_experiment.py`; `tests/experiments/test_information.py`; `docs/INFORMATION_GATHERING.md`.
-- **COMMANDS:** Focused tests and one-seed dirty smoke of direct/detour controls plus C/P/B/BS; clean 10-seed matrix follows the implementation commit.
+- **COMMANDS:** Focused tests, one-seed smoke, then clean paired seeds 29–38 via bundled Python `scripts\\run_information_experiment.py` to `logs\\experiments\\information_matrix_9bb610c.json`.
 - **TESTS:** 3 focused tests cover measured detour information benefit, seed reproducibility, and repeatable classical algorithm rollout.
-- **MEASUREMENTS:** Seed-29 controls: direct 2.94 m path, 0 covariance reduction, 0.060 m terminal error; detour 3.36 m, 0.0924 m² reduction, 0.102 m terminal error. Dirty algorithm smoke produced no mission successes; P/B/BS selected the high-texture side while C entered HOLD on insufficient local support.
+- **MEASUREMENTS:** Ten-seed controls both succeeded 10/10: direct mean path 2.94 m and zero covariance reduction; detour 3.36 m and 0.092435 m² reduction. C/P/B/BS each succeeded 0/10. P/B/BS crossed the detour threshold 10/10; C 0/10. Mean terminal error: C 2.543657 m, P 1.078679 m, B/BS 0.657234 m. BS interventions: 0.
 - **FAILURES:** The previous Phase 13 file returned hard-coded results and did not compare algorithms; it has been replaced. Current smoke remains a controlled-world result, not physical-Isaac evidence.
 - **FIXES:** Added stepwise dynamics, quality-dependent covariance, estimator drift, exact checkpoint observations, classical planner integration, BS shield path, and complete route metrics.
-- **COMMIT:** Pending.
-- **REMAINING:** Commit and execute the clean paired 10-seed C/P/B/BS matrix, then aggregate route-choice frequency.
+- **COMMIT:** Implementation `9bb610c`; clean run provenance is that commit.
+- **REMAINING:** None for the controlled Phase 13 gate. The negative result must be carried into Phase 21 without an active-localization claim.
 
 ## Phase 14 — Bennett geospatial environment
 
