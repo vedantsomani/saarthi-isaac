@@ -1,0 +1,28 @@
+[
+  {
+    "timestamp_s": 0.0,
+    "temperature_c": 30.0,
+    "pressure_pa": 100200.0,
+    "wind_speed_mps": 2.0,
+    "wind_from_deg": 270.0,
+    "gust_mps": 2.5,
+    "precipitation_mm_h": 0.0,
+    "cloud_cover": 0.2,
+    "visibility_m": 10000.0,
+    "weather_code": 1,
+    "stale": false
+  },
+  {
+    "timestamp_s": 12.0,
+    "temperature_c": 30.0,
+    "pressure_pa": 100200.0,
+    "wind_speed_mps": 5.0,
+    "wind_from_deg": 260.0,
+    "gust_mps": 8.0,
+    "precipitation_mm_h": 0.5,
+    "cloud_cover": 0.7,
+    "visibility_m": 5000.0,
+    "weather_code": 61,
+    "stale": false
+  }
+]

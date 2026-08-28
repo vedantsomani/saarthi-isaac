@@ -1,0 +1,14 @@
+seed: 29
+turbulence_mps: 0.8
+gust_period_s: 8.0
+weather:
+  temperature_c: 30.0
+  pressure_pa: 100200.0
+  wind_speed_mps: 3.0
+  wind_from_deg: 270.0
+  gust_mps: 5.0
+  precipitation_mm_h: 0.0
+  cloud_cover: 0.25
+  visibility_m: 10000.0
+  weather_code: 1
+  stale: false

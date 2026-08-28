@@ -186,15 +186,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 15 — live and replayable weather
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending providers, disturbance physics, visual integration, configs, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending deterministic replay, gust, turbulence, wind vector, and fallback behavior.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
+- **STATUS:** VERIFIED (provider/physics gate; visual integration remains Phase 20)
+- **FILES:** Strict weather providers/state, configured YAML, replay JSON, Open-Meteo adapter, fallback, drag model, check launcher, 6 tests, and `docs/WEATHER.md`.
+- **COMMANDS:** Official Open-Meteo schema lookup; bundled-Python tests; configured/replay/live checks at the Bennett origin.
+- **TESTS:** 6 tests pass: seeded time reproducibility, direction-to-ENU conversion, replay/stale state, live schema/fallback, drag direction/magnitude, and range validation.
+- **MEASUREMENTS:** Configured t=4 s wind 3.713 m/s with 0.6755 N hover-relative reference drag; replay t=12 s wind 5.0 m/s, gust 8.0 m/s. Live: 28.0 °C, 97760 Pa, 2.65 m/s from 259°, gust 4.5 m/s, cloud 0.91, visibility 10120 m, code 3.
+- **FAILURES:** The former class emitted only a synthetic force/visibility triple and lacked provider, replay, live fallback, meteorological direction, or relative-air drag. Live model data is not campus microclimate truth.
+- **FIXES:** Implemented deterministic providers and explicit physical translation while keeping optional network failure nonfatal and credential-free.
 - **COMMIT:** Pending.
-- **REMAINING:** Physical wind forces plus clearly separated optional visual/live behavior.
+- **REMAINING:** Phase 20 must display source/wind/gust and use the force through the physical simulation path; visual fog/rain is best-effort.
 
 ## Phase 16 — manual, HOLD, and AUTO flight control
 
