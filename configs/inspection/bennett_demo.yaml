@@ -1,0 +1,85 @@
+mission_id: BENNETT_INFRASTRUCTURE_ASSESSMENT_V1
+area:
+  area_id: BENNETT_SOUTH_DEMO_ZONE
+  min_x_m: -40.0
+  max_x_m: 30.0
+  min_y_m: -140.0
+  max_y_m: -70.0
+  min_altitude_m: 1.0
+  max_altitude_m: 12.0
+  max_wind_mps: 6.0
+  max_gust_mps: 8.0
+  max_precipitation_mm_h: 1.0
+  min_visibility_m: 2000.0
+route_enu_m:
+  - [-10.0, -135.0, 6.0]
+  - [-20.0, -110.0, 6.0]
+  - [0.0, -95.0, 6.0]
+  - [15.0, -82.0, 6.0]
+  - [-10.0, -135.0, 6.0]
+readiness:
+  battery_soc: 0.92
+  minimum_battery_soc: 0.30
+  estimator_ready: true
+  fallback_localization_available: true
+  weather_sample_time_s: 0.0
+detector_thresholds:
+  THERMAL_HOTSPOT: 0.65
+  DAMAGED_PANEL_MARKER: 0.60
+  BLOCKED_ROUTE: 0.60
+  STANDING_WATER: 0.60
+  DAMAGED_ROOFTOP_OBJECT: 0.65
+  UNEXPECTED_OBSTRUCTION: 0.60
+match_radius_m: 1.0
+ground_truth_evaluation_only:
+  - {target_id: HOTSPOT_01, kind: THERMAL_HOTSPOT, position_enu_m: [-20.0, -110.0, 6.0]}
+  - {target_id: PANEL_01, kind: DAMAGED_PANEL_MARKER, position_enu_m: [0.0, -95.0, 6.0]}
+  - {target_id: BLOCKAGE_01, kind: BLOCKED_ROUTE, position_enu_m: [15.0, -82.0, 2.0]}
+evidence:
+  - evidence_id: EV_THERMAL_01
+    timestamp_s: 8.0
+    source: THERMAL
+    vehicle_estimated_position_enu_m: [-22.0, -112.0, 6.0]
+    relative_detection_enu_m: [2.3, 1.8, 0.0]
+    anomaly_kind_hint: THERMAL_HOTSPOT
+    signal_score: 0.91
+    evidence_uri: sim://thermal/frame_0008
+    mission_state: NAVIGATE
+  - evidence_id: EV_RGB_01
+    timestamp_s: 14.0
+    source: RGB
+    vehicle_estimated_position_enu_m: [-2.0, -98.0, 6.0]
+    relative_detection_enu_m: [1.7, 2.8, 0.0]
+    anomaly_kind_hint: DAMAGED_PANEL_MARKER
+    signal_score: 0.88
+    evidence_uri: sim://rgb/frame_0014
+    mission_state: NAVIGATE
+  - evidence_id: EV_RANGE_01
+    timestamp_s: 20.0
+    source: RANGE
+    vehicle_estimated_position_enu_m: [12.0, -86.0, 6.0]
+    relative_detection_enu_m: [3.0, 4.0, -4.0]
+    anomaly_kind_hint: BLOCKED_ROUTE
+    signal_score: 0.95
+    evidence_uri: sim://range/scan_0020
+    mission_state: AVOID_OBSTACLE
+  - evidence_id: EV_LOW_SCORE_01
+    timestamp_s: 24.0
+    source: RGB
+    vehicle_estimated_position_enu_m: [4.0, -90.0, 6.0]
+    relative_detection_enu_m: [0.5, 0.5, -5.9]
+    anomaly_kind_hint: STANDING_WATER
+    signal_score: 0.40
+    evidence_uri: sim://rgb/frame_0024
+    mission_state: NAVIGATE
+  - evidence_id: EV_FALSE_POSITIVE_01
+    timestamp_s: 28.0
+    source: THERMAL
+    vehicle_estimated_position_enu_m: [18.0, -122.0, 6.0]
+    relative_detection_enu_m: [2.0, 2.0, 0.0]
+    anomaly_kind_hint: THERMAL_HOTSPOT
+    signal_score: 0.78
+    evidence_uri: sim://thermal/frame_0028
+    mission_state: NAVIGATE
+start_timestamp_s: 0.0
+end_timestamp_s: 35.0

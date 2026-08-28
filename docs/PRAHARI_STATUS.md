@@ -210,15 +210,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 17 — infrastructure assessment mission
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending mission layer, anomaly interface, reports, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending finding/geotag/report coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** Lightweight known/synthetic anomaly workflow and evaluation-only ground truth.
+- **STATUS:** VERIFIED (pure application/report gate; physical route remains Phase 20)
+- **FILES:** Strict selected-area/plan/evidence/finding models; replaceable threshold detector; readiness gate; existing `MissionManager` route progression; evaluator-only truth matcher; Bennett WGS84 geotags; atomic JSON/CSV reports; strict duplicate-key YAML; configured Bennett scenario; launcher; 12 tests; `docs/INSPECTION.md`.
+- **COMMANDS:** Bundled-Python inspection/geospatial/weather/mission tests; `scripts\run_inspection_trial.bat --output-dir logs\inspection\phase17_20260829_v2`; strict generated JSON/CSV readback.
+- **TESTS:** 26 inspection, mission, geospatial, and weather tests pass; the complete pure suite passes 374 tests with one Isaac-marked test deselected. Coverage includes area/route validation, multi-factor readiness, detector trust boundary/threshold/state gating, causal evidence, duplicate IDs, required route completion, one-to-one matching, false positives, WGS84 output, report schema, non-finite rejection, and strict YAML duplicates/unknown keys.
+- **MEASUREMENTS:** Five logical route points reached; five evidence events yielded four detections. Three known anomalies matched, one deliberate false positive remained, no known target was missed, evaluator precision was 0.75, recall 1.0, and mean matched geotag error 0.240370 m.
+- **FAILURES:** The former placeholder only checked whether target names occurred in a tuple; it had no readiness, route, evidence, detector, FSM-state, confidence, geotag, truth boundary, or report artifact. The first new design could finalize without route progression.
+- **FIXES:** Replaced the stub with the modular typed workflow, confined truth to post-detection evaluation, and made complete existing-mission waypoint progression a report precondition.
+- **COMMIT:** Milestone subject `prahari: add infrastructure assessment mission` (use `git log` for the hash).
+- **REMAINING:** Phase 20 must physically fly the route, connect real simulator evidence callbacks, react through existing navigation/weather/obstacle layers, return, and land. The v1 detector is explicitly synthetic/known-anomaly logic, not open-world vision.
 
 ## Phase 18 — HIL transport
 

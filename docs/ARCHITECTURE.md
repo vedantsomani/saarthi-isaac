@@ -170,6 +170,18 @@ This is deliberately simple for v0.1. A raycast or depth-camera implementation c
 
 `TelemetryLogger` writes one flight sample per configured decimation step and a separate transition CSV. `MissionMetrics` computes success, mission time, collisions, waypoint rate, trajectory error statistics, transition count, simulation FPS, and real-time factor. The summary additionally captures `nvidia-smi` GPU memory/utilization when available.
 
+### Infrastructure assessment
+
+Phase 17 adds an application layer without changing the flight FSM names. An
+operator-selected ENU area and configured weather pass a readiness gate, then the
+inspection route uses the existing `MissionManager`. A replaceable detector consumes
+only typed sensor evidence and current `FlightState`. Simulator anomaly truth is
+isolated in a post-detection evaluator that performs one-to-one matching, produces
+clearly labeled evaluation metrics, and geotags estimated/truth positions through
+the Bennett WGS84 transform. Final JSON/CSV reports retain confidence, evidence
+references, source, timestamp, mission state, and geotag error. Physical inspection
+flight and live UI evidence binding remain Phase 20 integration work.
+
 ## Runtime sequence
 
 1. `AppLauncher` starts Kit with `kit` visualization or `none` for headless.
