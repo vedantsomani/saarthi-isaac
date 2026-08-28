@@ -38,6 +38,8 @@ The separate Phase 8 high-level RL world, observation contract, curriculum, and
 [`docs/RL_ENVIRONMENT.md`](docs/RL_ENVIRONMENT.md).
 The matched-capacity point-estimate PPO contract, launcher, and artifact schema
 are documented in [`docs/POINT_POLICY.md`](docs/POINT_POLICY.md).
+The matched belief-conditioned policy and negative covariance-ablation result
+are documented in [`docs/BELIEF_POLICY.md`](docs/BELIEF_POLICY.md).
 
 ## Verified Saarthi v0.1 baseline
 

@@ -126,15 +126,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 10 — belief-conditioned RL
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending matched PPO training/evaluation artifacts.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending smoke training, observation ablation, and evaluator compatibility.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** Train and evaluate B under a budget matched to P.
+- **STATUS:** VERIFIED (limited negative ablation)
+- **FILES:** `configs/rl/belief_ppo.yaml`; shared P/B PPO launcher; `scripts/train_belief_policy.bat`; matched-observation regression tests; `docs/BELIEF_POLICY.md`.
+- **COMMANDS:** Bundled-Python focused and complete pure gates; belief Kit smoke `scripts\train_belief_policy.bat --smoke --allow-dirty --run-id belief_smoke_20260829`; clean matched run `scripts\train_belief_policy.bat --run-id belief_seed29_19aae7d` from commit `19aae7d28ae7a61e44789da5c54151d840552046`.
+- **TESTS:** 19 focused RL tests and the complete pure gate (325 passed, 1 Isaac-marked test deselected) pass. Smoke and full runs completed finite 32-field physical observations, 32-input actor/critic updates, atomic artifacts, strict B checkpoint readback, and deterministic evaluation.
+- **MEASUREMENTS:** Seed 29, 256 environments, 32-step rollouts, 120 updates, 983,040 environment steps, 301.24 s training. Checkpoint SHA-256 `c2e7ab724cc5bb9402b6b70a4a41b141e868e53e783953e8e1bb735d456701c4`; environment hash `dcb9ab9dd6fdf6c8233ec27ea13e042ff330938937d5dad402119b7bc5350a15`; training hash `9d191823efe79ca0581df5eaf82f8bf514941ec77c95c9eaf99bf46c975f42a6`. Evaluation: 1/128 successes (0.781%), 11 collisions, 92 horizontal boundaries, 0 altitude boundaries, 24 timeouts, mean terminal distance 2.2543 m, mean return −21.9103.
+- **FAILURES:** B smoke initially had no adapter-specific failure after the shared launcher was generalized. The matched run is a negative research result: B underperformed P's 4/128 success rate despite identical seed, network, curriculum, and step budget. This does not establish a general covariance disadvantage.
+- **FIXES:** The launcher now selects P/B from an explicit algorithm flag, enforces the expected observation mode, configures the physical adapter's observation space accordingly, labels checkpoints and snapshots, and verifies belief metadata without constant-zero padding.
+- **COMMIT:** Verified implementation commit `19aae7d` (`prahari: add matched belief PPO training`); run provenance is that commit.
+- **REMAINING:** Phase 11 must pass the identical B checkpoint through the PRAHARI shield and measure interventions, safety, and efficiency cost without retraining B.
 
 ## Phase 11 — shielded RL
 
