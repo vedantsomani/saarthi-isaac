@@ -63,7 +63,9 @@ class RuntimeShield:
             horizontal_limit = min(horizontal_limit, cfg.safe_horizontal_speed_mps)
         horizontal_speed = math.hypot(vx, vy)
         if horizontal_speed > horizontal_limit:
-            scale = horizontal_limit / horizontal_speed
+            # Project one representable double inside the active boundary so
+            # re-evaluation is deterministic across libm hypot implementations.
+            scale = (horizontal_limit * (1.0 - 1e-12)) / horizontal_speed
             vx *= scale
             vy *= scale
         vz = _clamp(vz, -cfg.max_vertical_speed_mps, cfg.max_vertical_speed_mps)
@@ -97,7 +99,7 @@ class RuntimeShield:
 
         speed = math.sqrt(vx * vx + vy * vy + vz * vz)
         if speed > cfg.max_speed_mps:
-            scale = cfg.max_speed_mps / speed
+            scale = (cfg.max_speed_mps * (1.0 - 1e-12)) / speed
             vx *= scale
             vy *= scale
             vz *= scale

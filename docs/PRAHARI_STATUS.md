@@ -234,15 +234,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 19 — embedded monitor export
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending deterministic C/C++ monitor representation and equivalence harness.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending thousands of randomized Python-versus-embedded traces.
-- **MEASUREMENTS:** None.
-- **FAILURES:** No connected STM32H753 has been established.
-- **FIXES:** Host compile/equivalence/size/latency measurements remain achievable.
-- **COMMIT:** Pending.
-- **REMAINING:** Embedded acceptance without overstating MCU timing.
+- **STATUS:** VERIFIED (host-compiled representation/equivalence); BLOCKED_EXTERNAL (STM32 execution only)
+- **FILES:** Fixed-size C11 P1–P8 monitor/shield header/source; complete fixed structures/enums/tables; ctypes ABI bridge; compiler discovery/build; deterministic randomized equivalence and host benchmark; launcher; 9 embedded tests; `docs/EMBEDDED.md`.
+- **COMMANDS:** MSVC warnings-as-errors C11 shared build; bundled-Python embedded+shield tests; `scripts\verify_embedded_monitor.bat --seeds 29 30 31 32 --steps-per-seed 2500 --output-dir logs\embedded\phase19_20260829`; strict report readback.
+- **TESTS:** 55 embedded/shield tests pass; the complete pure suite passes 392 tests with one Isaac-marked test deselected. Boundary cases cover PASS/MODIFY/FAILSAFE and exact property masks; 2,000 randomized stateful steps run in the unit gate; fixed obstacle capacity and absence of dynamic allocation are checked. The evidence launcher ran 10,000 matched steps with zero mismatches across property masks, decision, action/mode, residuals, and temporal memory.
+- **MEASUREMENTS:** 10,000-step distribution: PASS 112, MODIFY 3,116, OVERRIDE 2,920, FAILSAFE 3,852; maximum C/Python action delta `8.881784197001252e-16`. Host DLL 110,592 bytes; fixed host ABI config/context/memory/result 168/336/16/56 bytes; persistent config+memory 184 bytes. The 10,000-call host ctypes wrapper measured median 5.1 µs, mean 5.200 µs, p95 5.4 µs, max 84.1 µs; this is not MCU latency.
+- **FAILURES:** The former artifact was only a hard-coded envelope predicate. First cross-language runs exposed libm rounding at projected 0.5 and 3.0 m/s norms; MSYS2 GCC's assembler was blocked by Windows Application Control. No connected STM32H753 exists.
+- **FIXES:** Implemented the complete fixed C shield, made norm projection deterministically interior in Python and C, and used the installed allowed MSVC 19.51 C11 toolchain with ABI verification.
+- **COMMIT:** Milestone subject `prahari: add compiled embedded shield equivalence` (use `git log` for the hash).
+- **REMAINING:** Target-compiler linker map, real flash/RAM, on-MCU timing/WCET, firmware integration, and hardware bytes require a connected STM32H753/H7 setup. No such target claims are made.
 
 ## Phase 20 — final visual professor demo
 
