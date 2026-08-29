@@ -222,15 +222,15 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 18 — HIL transport
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending protocol, transports, bridge, mock FC, tests, and docs.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending version/sequence/timestamp/CRC/stale/timeout/drop/mock coverage.
-- **MEASUREMENTS:** None.
-- **FAILURES:** Real Saarthi H7 hardware connection has not been established.
-- **FIXES:** Implement and verify host bridge with mock FC independently of hardware.
-- **COMMIT:** Pending.
-- **REMAINING:** Host-side HIL acceptance; real HIL remains evidence-dependent.
+- **STATUS:** VERIFIED (host/mock gate); BLOCKED_EXTERNAL (real Saarthi H7 byte exchange only)
+- **FILES:** Versioned bounded frame protocol and stream decoder; typed bidirectional sensor/command payloads; transport protocol; paired memory, UDP, and optional serial transports; host bridge/metrics; mock FC; launcher; 11 tests; `docs/HIL.md`.
+- **COMMANDS:** Bundled-Python HIL tests and compile check; `scripts\run_hil.bat --mock --output logs\hil\phase18_mock_20260829.json`; strict generated JSON readback.
+- **TESTS:** 11 HIL tests pass; the complete pure suite passes 384 tests with one Isaac-marked test deselected. Coverage includes version/type/flags, payload bounds, CRC rejection, typed payload round trips, unavailable-GNSS privacy, partial/noisy serial framing, nominal/fault mock exchange, safe timeout/invalid/wrong-type fallback, gap/replay/old/future detection, 32-bit sequence wrap, UDP loopback, serial short writes, and header range validation.
+- **MEASUREMENTS:** Three SIM↔mock-FC exchanges were accepted; fault flags produced `FAULT_HOLD`/HOLD/OVERRIDE; accepted=3, sent=3, and drops/invalid/stale/timeouts/wrong-type=0.
+- **FAILURES:** The former stub was only an unversioned sequence/timestamp/payload CRC wrapper. No real Saarthi H7 is connected, so real HIL is not claimed.
+- **FIXES:** Added the complete host protocol/transport/bridge/mock stack, explicit safe fallback, deterministic metrics, and launcher refusal unless `--mock` is supplied.
+- **COMMIT:** Milestone subject `prahari: add transport-independent HIL bridge` (use `git log` for the hash).
+- **REMAINING:** Real HIL specifically requires connected H7 hardware, matching firmware, synchronized clocks, safe link configuration, and captured bidirectional bytes. This external item does not block Phase 19–22 software work.
 
 ## Phase 19 — embedded monitor export
 
