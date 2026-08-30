@@ -2,8 +2,9 @@
 
 The independent criterion-by-criterion record is
 [`PHASE22_AUDIT.md`](PHASE22_AUDIT.md). It audits source, tests, logs, metrics,
-plots, commits, and documentation and records the two external blockers: the
-managed main checkout cannot create `.git/index.lock`, and Kit user-directory
+plots, commits, and documentation and records the remaining external blocker:
+the earlier managed main checkout could not create `.git/index.lock`; the repaired
+source is now committed cleanly at `6b2b1f7`. Kit user-directory
 permissions prevent a post-commit S16 rerun.
 
 The final research evidence is nevertheless loader-accepted from the clean local

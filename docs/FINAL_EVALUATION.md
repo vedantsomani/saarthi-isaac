@@ -6,9 +6,9 @@ The current implementation produced a 30-seed matrix and publication bundle,
 but Phase 22 review found hard validity failures. The bundle at
 `logs/final_evaluation/final_466f5ab` is retained as a negative surrogate dataset,
 not accepted final research evidence.
-The main worktree could not create `.git/index.lock` under the managed
-filesystem, so this local snapshot is the authoritative clean-commit provenance
-until Git metadata becomes writable.
+The repaired source and audit are now committed cleanly at `6b2b1f7`. The S16
+acceptance run still has dirty provenance, so it is not treated as reproducible
+release evidence.
 
 The measured surrogate result is negative for broad autonomy claims: six of 1,680 S0-S13
 trials succeeded (all P, seed 35, in S1/S2/S3/S11/S12/S13). C, B, and BS had no

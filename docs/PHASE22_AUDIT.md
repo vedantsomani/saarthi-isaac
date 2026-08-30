@@ -18,7 +18,7 @@ not convert missing evidence into a pass.
 | S14 counterexample | matched finite abstraction: shielded modeled collision steps 0, unshielded 4 | PASS (bounded) |
 | S15 inspection | 3 targets, precision 0.75, recall 1.0, mean geotag error 0.24037 m | PASS (evaluation-only) |
 | S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (single dirty-provenance run) |
-| Clean main checkout | Main `.git/index.lock` denied by managed filesystem; main worktree contains intended Phase 21/22 edits | BLOCKED |
+| Clean main checkout | Main checkout is clean at repair/audit commit `6b2b1f7`; S16 evidence itself remains dirty-provenance | PASS (repository), FAIL (S16 provenance) |
 | Real clean-commit Kit rerun | Existing S16 evidence is accepted but dirty; rerun awaits writable Git/Kit user directories | BLOCKED |
 
 ## Hard findings preventing Phase 21 closure
