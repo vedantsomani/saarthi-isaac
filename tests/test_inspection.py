@@ -71,6 +71,21 @@ def test_strict_scenario_loads_selected_area_route_truth_and_evidence():
     assert all(scenario.plan.area.contains(point) for point in scenario.plan.route_enu_m)
 
 
+def test_full_scale_route_tolerance_is_explicit_and_default_is_preserved():
+    scenario, _, _ = loaded()
+    detector = ThresholdAnomalyDetector(scenario.detector_thresholds)
+    default = InspectionMission(scenario.plan, detector)
+    presentation = InspectionMission(
+        scenario.plan,
+        detector,
+        route_tolerance_m=1.0,
+    )
+    assert default.navigation.waypoints[0].tolerance == 0.5
+    assert presentation.navigation.waypoints[0].tolerance == 1.0
+    with pytest.raises(ValueError, match="positive"):
+        InspectionMission(scenario.plan, detector, route_tolerance_m=0.0)
+
+
 def test_readiness_checks_weather_battery_estimator_and_localization_fallback():
     scenario, weather, readiness = loaded()
     assert readiness.approved and not readiness.reasons

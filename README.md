@@ -7,14 +7,17 @@ belief improves navigation under GNSS denial relative to point-estimate learning
 a strong uncertainty-aware classical baseline, and whether a finite-state runtime
 shield reduces modeled safety violations at an acceptable efficiency cost.
 
-The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Current verified
-evidence covers the preserved deterministic Saarthi v0.1 flight baseline plus the
-PRAHARI reproducibility, generic automata, runtime shield, deterministic sensor,
-translational belief-estimation, GNSS fault-injection, and strong uncertainty-aware
-classical-navigation foundations, plus the measured laptop-light Isaac Lab RL
-training environment;
-and the verified but intentionally limited Phase 9 point-estimate PPO baseline;
-phase-by-phase implementation evidence and open work are tracked in
+The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Phase 22 review
+found hard research-validity gaps in the surrogate covariance, safety metric,
+artifact binding, statistics, and visual evidence. The existing matrix is retained
+as negative surrogate data; main Git metadata is also currently read-only.
+Phases 0–21 remain under audit; the preserved baseline and implemented modules
+are documented with their individual evidence boundaries,
+covering the preserved Saarthi baseline, automata/formal shield, measurement and
+belief stack, classical and learned navigation, matched experiments, Bennett/weather,
+manual control, infrastructure assessment, HIL host bridge, compiled embedded shield,
+and a measured physical single-drone professor demo. Phase-by-phase evidence and
+open work are tracked in
 [`docs/PRAHARI_STATUS.md`](docs/PRAHARI_STATUS.md). The preserved baseline is the
 annotated Git tag `saarthi-v0.1-verified` at commit `92a4d91`.
 The run-artifact and fairness contract is documented in
@@ -44,8 +47,22 @@ The identical-checkpoint PRAHARI shield ablation is documented in
 [`docs/SHIELDED_POLICY.md`](docs/SHIELDED_POLICY.md).
 The fixed S0–S16 matched experiment registry and aggregation contract are
 documented in [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
+The fail-closed 30-seed protocol, exact commands, 16 figures, and seven final
+tables are documented in
+[`docs/FINAL_EVALUATION.md`](docs/FINAL_EVALUATION.md).
+The paper-ready outline and independent Phase 22 evidence audit are in
+[`docs/PAPER_OUTLINE.md`](docs/PAPER_OUTLINE.md) and
+[`docs/PHASE22_AUDIT.md`](docs/PHASE22_AUDIT.md).
+The consolidated claim boundaries are in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 The controlled observability route-choice trial is documented in
 [`docs/INFORMATION_GATHERING.md`](docs/INFORMATION_GATHERING.md).
+The Bennett fallback, replay/live weather, control contract, inspection application,
+host HIL bridge, and embedded monitor are documented in
+[`docs/BENNETT.md`](docs/BENNETT.md),
+[`docs/WEATHER.md`](docs/WEATHER.md),
+[`docs/CONTROL_MODES.md`](docs/CONTROL_MODES.md),
+[`docs/INSPECTION.md`](docs/INSPECTION.md),
+[`docs/HIL.md`](docs/HIL.md), and [`docs/EMBEDDED.md`](docs/EMBEDDED.md).
 
 ## Verified Saarthi v0.1 baseline
 
@@ -121,27 +138,42 @@ $env:PIP_EXTRA_INDEX_URL = 'https://pypi.nvidia.com'
 
 ## Run the professor demo
 
-Double-click or run:
+Run the deterministic PRAHARI story in a Kit window:
 
 ```bat
-scripts\run_demo.bat --run-id professor_demo
+scripts\run_prahari_demo.bat --run-id professor_demo --screenshot
 ```
 
-The batch file detects the validated `C:\isaacsim` installation or uses an explicitly supplied `ISAACSIM_PATH`. It sets environment variables only for that process. The window closes after `COMPLETE` and writes:
+Use `--operator` to enable the visible buttons and keyboard for manual ARM/TAKEOFF,
+MANUAL movement, HOLD, AUTO, denial/gust/recovery, RTL, and LAND. The default locks
+external controls and executes the same command API deterministically. The batch file
+detects the validated bundled Isaac Python and does not depend on global PATH.
+
+The final validated windowed mission loaded the labeled Bennett fallback, physically
+flew all five inspection points, demonstrated a 16 s GNSS denial, covariance and flow
+changes, replay weather force, one controlled P5 shield modification, autonomous RTL,
+landing, and `COMPLETE`. It produced four findings with zero collisions and zero
+safety violations while peaking at 4,485 MiB VRAM.
+
+Artifacts are written beneath an ignored per-run directory:
 
 ```text
-logs\professor_demo_telemetry.csv
-logs\professor_demo_transitions.csv
-logs\professor_demo_summary.json
+logs\professor_demo\professor_demo\summary.json
+logs\professor_demo\professor_demo\manifest.json
+logs\professor_demo\professor_demo\telemetry.csv
+logs\professor_demo\professor_demo\inspection_report.json
 ```
 
-Expected console milestones:
+Keep smoke and full mission separate:
 
-```text
-IDLE -> ARM -> TAKEOFF -> HOVER -> NAVIGATE
-NAVIGATE -> AVOID_OBSTACLE -> NAVIGATE
-NAVIGATE -> RETURN_HOME -> LAND -> COMPLETE
+```bat
+scripts\run_prahari_demo.bat --viz none --smoke-seconds 2 --run-id prahari_smoke
+scripts\run_prahari_demo.bat --viz none --run-id prahari_headless_acceptance
 ```
+
+See [Professor demo](docs/PROFESSOR_DEMO.md) for controls, evidence, and honest
+geospatial/perception/attitude/UI-capture limitations. `scripts\run_demo.bat` remains
+the protected v0.1 arena launcher.
 
 ## Tests
 

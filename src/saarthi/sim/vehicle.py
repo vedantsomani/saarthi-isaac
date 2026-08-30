@@ -58,10 +58,48 @@ class CrazyflieVehicle:
         angular = tuple(float(v) for v in self.robot.data.root_ang_vel_b.torch[0].detach().cpu().tolist())
         return VehicleState(position, velocity, quaternion, angular, quaternion_to_euler(quaternion))
 
-    def apply_command(self, command: ControlCommand) -> None:
+    @staticmethod
+    def world_force_to_body(force_enu_n: Vector3, quaternion_wxyz: Quaternion) -> Vector3:
+        """Rotate a world-frame external force into the articulation body frame."""
+
+        if len(force_enu_n) != 3 or len(quaternion_wxyz) != 4:
+            raise ValueError("force/quaternion dimensions are invalid")
+        if any(not math.isfinite(float(value)) for value in force_enu_n + quaternion_wxyz):
+            raise ValueError("force/quaternion values must be finite")
+        w, x, y, z = quaternion_wxyz
+        scale = math.sqrt(w * w + x * x + y * y + z * z)
+        if scale <= 1e-12:
+            raise ValueError("quaternion must be non-zero")
+        w, x, y, z = w / scale, x / scale, y / scale, z / scale
+        rotation = (
+            (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+            (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+            (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)),
+        )
+        return tuple(
+            sum(rotation[row][column] * force_enu_n[row] for row in range(3))
+            for column in range(3)
+        )  # type: ignore[return-value]
+
+    def apply_command(
+        self,
+        command: ControlCommand,
+        *,
+        external_force_enu_n: Vector3 = (0.0, 0.0, 0.0),
+        quaternion_wxyz: Quaternion | None = None,
+    ) -> None:
+        """Apply controller thrust/moment plus an optional physical ENU force."""
+
+        if external_force_enu_n != (0.0, 0.0, 0.0):
+            if quaternion_wxyz is None:
+                raise ValueError("world external force requires the measured body attitude")
+            external_body_n = self.world_force_to_body(external_force_enu_n, quaternion_wxyz)
+        else:
+            external_body_n = (0.0, 0.0, 0.0)
         forces = torch.zeros((1, 1, 3), dtype=torch.float32, device=self.device)
         moments = torch.zeros_like(forces)
-        forces[0, 0, 2] = command.thrust
+        forces[0, 0, :] = torch.tensor(external_body_n, dtype=torch.float32, device=self.device)
+        forces[0, 0, 2] += command.thrust
         moments[0, 0, :] = torch.tensor(command.moment, dtype=torch.float32, device=self.device)
         self.robot.permanent_wrench_composer.set_forces_and_torques_index(
             forces=forces,

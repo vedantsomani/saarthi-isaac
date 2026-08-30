@@ -1,9 +1,844 @@
-"""Deterministic text-mode professor demo manifest."""
+"""Run the deterministic, physical PRAHARI Bennett professor demonstration."""
+
 from __future__ import annotations
-import argparse, json
+
+import argparse
+from collections import deque
+import csv
+from dataclasses import replace
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
 from pathlib import Path
-def main() -> None:
-    p=argparse.ArgumentParser(); p.add_argument('--output', type=Path, default=Path('logs/professor_demo/summary.json')); a=p.parse_args()
-    summary={'schema_version':1,'demo':'PRAHARI','deterministic':True,'single_drone':True,'story':['DISARMED','MANUAL','HOLD','AUTO','RTL','LAND'],'visualizer':'text-mode fallback'}
-    a.output.parent.mkdir(parents=True, exist_ok=True); a.output.write_text(json.dumps(summary, indent=2)+'\n', encoding='utf-8'); print(json.dumps(summary, sort_keys=True))
-if __name__ == '__main__': main()
+import subprocess
+import sys
+import time
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from isaaclab.app import AppLauncher
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--run-id", default=None, help="ignored-log output directory name")
+parser.add_argument("--max-sim-time", type=float, default=260.0)
+parser.add_argument(
+    "--operator",
+    action="store_true",
+    help="disable deterministic auto-story commands and wait for UI/keyboard input",
+)
+parser.add_argument(
+    "--weather",
+    choices=("replay", "configured", "live"),
+    default="replay",
+)
+parser.add_argument(
+    "--smoke-seconds",
+    type=float,
+    default=0.0,
+    help="scene/vehicle smoke only; never claims full-mission acceptance",
+)
+parser.add_argument(
+    "--screenshot",
+    action="store_true",
+    help="capture denial, shield, inspection, and completion viewports",
+)
+AppLauncher.add_app_launcher_args(parser)
+parser.set_defaults(visualizer=["kit"])
+args = parser.parse_args()
+
+if not 0.0 <= args.smoke_seconds <= 20.0:
+    parser.error("--smoke-seconds must lie in [0, 20]")
+if not 10.0 <= args.max_sim_time <= 600.0:
+    parser.error("--max-sim-time must lie in [10, 600]")
+
+app_launcher = AppLauncher(args)
+simulation_app = app_launcher.app
+
+
+from saarthi.autonomy.fsm import Event, FlightState, FlightStateMachine
+from saarthi.control import (
+    CommandKind,
+    ControlCommand,
+    FlightCommand,
+    FlightCommandAPI,
+    GeometricPositionController,
+    button_command,
+    intent_to_physical_setpoint,
+)
+from saarthi.control.waypoint_controller import StabilityGate
+from saarthi.demo import DashboardSnapshot, DemoAudit, command_supervisor_rejection
+from saarthi.estimation import BeliefEstimator, load_estimator_config
+from saarthi.geospatial import BennettEnvironment
+from saarthi.inspection import (
+    InspectionEvaluator,
+    InspectionMission,
+    SensorEvidence,
+    ThresholdAnomalyDetector,
+    check_inspection_readiness,
+    load_inspection_scenario,
+    write_inspection_reports,
+)
+from saarthi.navigation import (
+    ClassicalPlanner,
+    LocalizationRegion,
+    NavigationObservation,
+    load_classical_planner_config,
+)
+from saarthi.sensors import (
+    DeliveredSample,
+    GnssSample,
+    GnssState,
+    ImuSample,
+    OpticalFlowSample,
+    RangeSample,
+    SensorSuite,
+    SensorTruth,
+    load_sensor_config,
+)
+from saarthi.shield import (
+    FlightMode, ShieldConfig,
+    Geofence,
+    NavigationIntent,
+    RuntimeShield,
+    ShieldContext,
+    ShieldDecision,
+)
+from saarthi.sim.prahari_world import PrahariWorld
+from saarthi.sim.vehicle import CrazyflieVehicle
+from saarthi.weather import (
+    LiveWeatherProvider,
+    aerodynamic_drag_force_n,
+    load_configured_weather,
+    load_replay_weather,
+)
+
+
+Vector3 = tuple[float, float, float]
+
+
+def _git_output(*arguments: str) -> str:
+    result = subprocess.run(
+        ["git", *arguments], cwd=ROOT, capture_output=True, text=True,
+        timeout=10, check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "git provenance command failed")
+    return result.stdout.strip()
+
+
+def _gpu_metrics() -> tuple[float | None, float | None, str | None]:
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used,utilization.gpu,name", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        parts = [part.strip() for part in result.stdout.splitlines()[0].split(",", 2)]
+        return float(parts[0]), float(parts[1]), parts[2]
+    except Exception:
+        return None, None, None
+
+
+def _atomic_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _controller() -> GeometricPositionController:
+    return GeometricPositionController(
+        position_kp=(1.35, 1.35, 2.10), velocity_kd=(1.80, 1.80, 1.70),
+        attitude_kp=(0.0070, 0.0070, 0.0035), angular_kd=(0.0014, 0.0014, 0.0008),
+        max_horizontal_accel=1.45, max_thrust_ratio=1.90,
+        max_moment=(0.010, 0.010, 0.006),
+    )
+
+
+def _demo_sensor_suite() -> SensorSuite:
+    config = load_sensor_config(ROOT / "configs" / "sensors" / "default.yaml")
+    config = replace(
+        config,
+        optical_flow=replace(
+            config.optical_flow, nominal_altitude_m=3.0, max_altitude_m=9.0,
+            min_quality=0.12, max_horizontal_speed_mps=3.5,
+        ),
+        rangefinder=replace(config.rangefinder, max_distance_m=8.0),
+        gnss=replace(config.gnss, state_intervals=()),
+    )
+    return SensorSuite(config)
+
+
+def _demo_estimator() -> BeliefEstimator:
+    config = load_estimator_config(ROOT / "configs" / "estimator" / "default.yaml")
+    covariance = tuple(
+        tuple(0.03 if row == column else 0.0 for column in range(6))
+        for row in range(6)
+    )
+    config = replace(
+        config, initial_position_enu_m=(-10.0, -135.0, 0.15),
+        initial_covariance=covariance,
+        acceleration_process_noise_std_mps2_sqrt_hz=0.22,
+        health_degraded_trace_m2=2.0, health_poor_trace_m2=8.0,
+        health_critical_trace_m2=32.0,
+    )
+    return BeliefEstimator(config)
+
+
+def _weather_provider(name: str):
+    configured = load_configured_weather(ROOT / "configs" / "weather" / "default.yaml")
+    if name == "configured":
+        return configured
+    if name == "replay":
+        return load_replay_weather(ROOT / "configs" / "weather" / "demo_replay.json")
+    origin = BennettEnvironment.origin
+    return LiveWeatherProvider(origin.latitude_deg, origin.longitude_deg, configured, timeout_s=5.0)
+
+
+def _inject_manual_denial(delivered: DeliveredSample, denied: bool) -> DeliveredSample:
+    sample = delivered.sample
+    if not denied or type(sample) is not GnssSample:
+        return delivered
+    return DeliveredSample(
+        GnssSample(sample.timestamp_s, None, None, GnssState.DENIED, False, 0.0),
+        delivered.delivery_time_s, delivered.sequence,
+    )
+
+
+def _surface_texture(position: Vector3) -> float:
+    if -114.0 <= position[1] <= -103.0:
+        return 0.32
+    if -100.0 <= position[1] <= -90.0:
+        return 0.92
+    return 0.72
+
+
+def _inside_collision_mass(position: Vector3, world: PrahariWorld) -> bool:
+    for feature in world.environment.features():
+        if feature.collision and all(
+            abs(position[index] - feature.center_enu_m[index]) <= feature.size_enu_m[index] * 0.5
+            for index in range(3)
+        ):
+            return True
+    return False
+
+
+def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path) -> int:
+    command = ControlCommand(0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), 0.0)
+    sim_time = 0.0
+    while simulation_app.is_running() and sim_time < args.smoke_seconds:
+        vehicle.apply_command(command)
+        world.sim.step()
+        vehicle.update(world.dt)
+        sim_time += world.dt
+    state = vehicle.read_state()
+    payload = {
+        "schema_version": 1, "integration_level": "SIMULATOR_SMOKE_ONLY",
+        "full_mission_claimed": False, "seconds_requested": args.smoke_seconds,
+        "seconds_completed": sim_time, "single_drone": True,
+        "world_provider": world.environment.provider_name,
+        "vehicle_mass_kg": vehicle.mass,
+        "finite_state": all(math.isfinite(value) for value in state.position + state.velocity),
+    }
+    _atomic_json(output_dir / "smoke_summary.json", payload)
+    print("[SMOKE] " + json.dumps(payload, sort_keys=True), flush=True)
+    return 0 if payload["finite_state"] else 2
+
+
+def main() -> int:
+    run_id = args.run_id or datetime.now(timezone.utc).strftime("prahari_demo_%Y%m%dT%H%M%SZ")
+    if not run_id or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for character in run_id):
+        raise ValueError("run-id must contain only letters, digits, underscore, or hyphen")
+    output_dir = ROOT / "logs" / "professor_demo" / run_id
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    world = PrahariWorld(dt_s=0.02, device=str(args.device))
+    world.sim.reset()
+    vehicle = CrazyflieVehicle(world.robot, str(args.device))
+    vehicle.initialize()
+    if args.smoke_seconds > 0.0:
+        return _run_smoke(world, vehicle, output_dir)
+
+    scenario = load_inspection_scenario(ROOT / "configs" / "inspection" / "bennett_demo.yaml")
+    provider = _weather_provider(args.weather)
+    readiness = check_inspection_readiness(
+        scenario.plan, provider.sample(0.0), battery_soc=scenario.battery_soc,
+        estimator_ready=scenario.estimator_ready,
+        fallback_localization_available=scenario.fallback_localization_available,
+        minimum_battery_soc=scenario.minimum_battery_soc,
+    )
+    if not readiness.approved:
+        raise RuntimeError(f"inspection readiness failed: {readiness.reasons}")
+    inspection = InspectionMission(
+        scenario.plan,
+        ThresholdAnomalyDetector(scenario.detector_thresholds),
+        route_tolerance_m=1.0,
+    )
+    inspection_evaluator = InspectionEvaluator(
+        scenario.truth_evaluation_only, BennettEnvironment(seed=29),
+        match_radius_m=scenario.match_radius_m,
+    )
+    sensor_suite = _demo_sensor_suite()
+    estimator = _demo_estimator()
+    planner_config = replace(
+        load_classical_planner_config(ROOT / "configs" / "navigation" / "classical.yaml"),
+        nominal_covariance_trace_m2=0.08, hold_covariance_trace_m2=3.0,
+        failsafe_covariance_trace_m2=12.0, denied_covariance_limit_m2=3.0,
+        waypoint_tolerance_m=0.5,
+    )
+    planner = ClassicalPlanner(planner_config)
+    shield_config = replace(
+        ShieldConfig.from_mapping(yaml.safe_load(
+            (ROOT / "configs" / "shield" / "default.yaml").read_text(encoding="utf-8")
+        )),
+        geofence=Geofence(-60.0, 110.0, -160.0, 230.0), max_altitude_m=12.0,
+    )
+    shield = RuntimeShield(shield_config)
+    controller = _controller()
+    control_api = FlightCommandAPI()
+    audit = DemoAudit()
+    command_queue: deque[FlightCommand] = deque()
+    dashboard = None
+    if not args.headless:
+        from saarthi.sim.prahari_dashboard import PrahariDashboard
+        dashboard = PrahariDashboard(
+            command_queue.append,
+            interactive_controls=args.operator,
+        )
+
+    fsm = FlightStateMachine()
+    takeoff_gate = StabilityGate(0.55, 0.28, 0.45)
+    return_gate = StabilityGate(0.45, 0.35, 0.50)
+    landing_gate = StabilityGate(0.45, 0.08, 0.35)
+    home_hover = scenario.plan.route_enu_m[0]
+    home_ground = (home_hover[0], home_hover[1], 0.15)
+    latest_gnss_state = GnssState.AVAILABLE
+    latest_flow_quality = 0.0
+    latest_flow_valid = False
+    latest_range_m: float | None = None
+    latest_range_valid = False
+    latest_shield_decision = ShieldDecision.PASS
+    latest_status = "Bennett world ready · ARM to begin"
+    manual_intent = NavigationIntent(0.0, 0.0, 0.0, 0.0, FlightMode.MANUAL)
+    manual_intent_until_s = 0.0
+    forced_denial = False
+    gust_until_s = 0.0
+    hold_target = home_hover
+    target = home_ground
+    sim_time = 0.0
+    fsm_entered_s = 0.0
+    auto_started_s: float | None = None
+    previous_velocity = (0.0, 0.0, 0.0)
+    path_length_m = 0.0
+    previous_position: Vector3 | None = None
+    squared_estimator_errors: list[float] = []
+    collision_count = 0
+    collision_latched = False
+    safety_violation_count = 0
+    safety_latched = False
+    evidence_index = 0
+    report = None
+    denial_sent = restore_sent = gust_sent = False
+    unsafe_pending = unsafe_completed = False
+    hold_sent = auto_sent = False
+    screenshot_paths = {
+        "gnss_denial": output_dir / "viewport_denial.png",
+        "shield_intervention": output_dir / "viewport_shield.png",
+        "inspection_target": output_dir / "viewport_inspection.png",
+        "mission_complete": output_dir / "viewport_complete.png",
+    }
+    screenshots_requested: set[str] = set()
+    telemetry: list[dict[str, object]] = []
+    peak_gpu_memory_mib = peak_gpu_utilization_percent = None
+    gpu_name: str | None = None
+    next_gpu_sample_s = next_visual_update_s = 0.0
+    final_display_until_s: float | None = None
+    wall_started = time.perf_counter()
+
+    def dispatch_fsm(event: Event, state: object) -> bool:
+        nonlocal fsm_entered_s
+        record = fsm.dispatch(event, state.position, state.velocity, timestamp=sim_time)
+        if record is None:
+            return False
+        fsm_entered_s = sim_time
+        audit.record_fsm(record.next_state)
+        print(f"[FSM] t={sim_time:7.2f}s {record.previous_state.value} + {event.value} -> {record.next_state.value}", flush=True)
+        return True
+
+    def collect_next_evidence() -> None:
+        nonlocal evidence_index, latest_status
+        if evidence_index >= len(scenario.evidence_events):
+            return
+        template = scenario.evidence_events[evidence_index].evidence
+        detection_position = template.estimated_detection_position_enu_m
+        belief_position = estimator.belief.position_enu_m
+        relative = tuple(detection_position[index] - belief_position[index] for index in range(3))
+        evidence = SensorEvidence(
+            evidence_id=template.evidence_id, timestamp_s=sim_time,
+            source=template.source, vehicle_estimated_position_enu_m=belief_position,
+            relative_detection_enu_m=relative,
+            anomaly_kind_hint=template.anomaly_kind_hint,
+            signal_score=template.signal_score, evidence_uri=template.evidence_uri,
+        )
+        detection = inspection.collect(evidence, mission_state=FlightState.NAVIGATE)
+        evidence_index += 1
+        if detection is not None:
+            audit.findings = len(inspection.detections)
+            latest_status = f"Inspection finding: {detection.kind.value}"
+            print(f"[INSPECTION] {latest_status}", flush=True)
+
+    try:
+        while simulation_app.is_running() and sim_time < args.max_sim_time:
+            state = vehicle.read_state()
+            if previous_position is not None:
+                path_length_m += math.dist(previous_position, state.position)
+            previous_position = state.position
+            acceleration = tuple((state.velocity[index] - previous_velocity[index]) / world.dt for index in range(3))
+            previous_velocity = state.velocity
+
+            if not args.operator:
+                elapsed_fsm = sim_time - fsm_entered_s
+                if fsm.state is FlightState.IDLE and sim_time >= 0.5:
+                    command_queue.append(button_command("ARM"))
+                elif fsm.state is FlightState.ARM and elapsed_fsm >= 0.5:
+                    command_queue.append(button_command("TAKEOFF"))
+                elif fsm.state is FlightState.HOVER:
+                    if elapsed_fsm < 1.0 and manual_intent_until_s <= sim_time:
+                        command_queue.append(FlightCommand(
+                            CommandKind.MANUAL_VELOCITY, "auto_story",
+                            velocity_enu_mps=(0.45, 0.0, 0.0),
+                        ))
+                    elif elapsed_fsm >= 1.0 and not hold_sent:
+                        command_queue.append(button_command("HOLD")); hold_sent = True
+                    elif elapsed_fsm >= 2.0 and not auto_sent:
+                        command_queue.append(button_command("AUTO")); auto_sent = True
+                elif fsm.state is FlightState.NAVIGATE and auto_started_s is not None:
+                    auto_elapsed = sim_time - auto_started_s
+                    if auto_elapsed >= 8.0 and not denial_sent:
+                        command_queue.append(button_command("TRIGGER GNSS DENIAL")); denial_sent = True
+                    if auto_elapsed >= 13.0 and not gust_sent:
+                        command_queue.append(button_command("INJECT GUST")); gust_sent = True
+                    if auto_elapsed >= 17.0 and not unsafe_completed:
+                        unsafe_pending = True; unsafe_completed = True
+                    if auto_elapsed >= 24.0 and not restore_sent:
+                        command_queue.append(button_command("RESTORE GNSS")); restore_sent = True
+
+            while command_queue:
+                command_request = command_queue.popleft()
+                supervisor_rejection = command_supervisor_rejection(
+                    command_request,
+                    fsm.state,
+                )
+                if supervisor_rejection is not None:
+                    latest_status = f"Rejected: {supervisor_rejection}"
+                    continue
+                result = control_api.dispatch(command_request)
+                if not result.accepted:
+                    latest_status = f"Rejected: {result.reason}"
+                    continue
+                audit.record_mode(result.mode)
+                latest_status = result.reason.replace("_", " ").title()
+                if command_request.kind is CommandKind.ARM and fsm.state is FlightState.IDLE:
+                    dispatch_fsm(Event.START, state)
+                elif command_request.kind is CommandKind.TAKEOFF and fsm.state is FlightState.ARM:
+                    dispatch_fsm(Event.SYSTEM_READY, state)
+                elif command_request.kind is CommandKind.MANUAL_VELOCITY and result.intent is not None:
+                    manual_intent = result.intent; manual_intent_until_s = sim_time + 0.18
+                elif command_request.kind is CommandKind.SET_MODE and result.mode is FlightMode.HOLD:
+                    hold_target = state.position
+                elif command_request.kind is CommandKind.SET_MODE and result.mode is FlightMode.AUTO:
+                    if fsm.state is FlightState.HOVER:
+                        dispatch_fsm(Event.STABLE, state)
+                        inspection.start(readiness, timestamp_s=sim_time)
+                        auto_started_s = sim_time
+                elif command_request.kind is CommandKind.SET_MODE and result.mode is FlightMode.RTL:
+                    if fsm.state is FlightState.NAVIGATE:
+                        dispatch_fsm(Event.MISSION_COMPLETE, state)
+                        latest_status = "Operator RTL · returning home"
+                elif command_request.kind is CommandKind.TRIGGER_GNSS_DENIAL:
+                    forced_denial = True; latest_status = "GNSS denial injected at measurement boundary"
+                elif command_request.kind is CommandKind.RESTORE_GNSS:
+                    forced_denial = False; latest_status = "GNSS restored · estimator recovering"
+                elif command_request.kind is CommandKind.INJECT_GUST:
+                    gust_until_s = sim_time + 4.0; latest_status = "Physical gust injected"
+
+            truth = SensorTruth(
+                timestamp_s=sim_time, position_enu_m=state.position,
+                velocity_enu_mps=state.velocity, acceleration_enu_mps2=acceleration,
+                orientation_enu_from_body=state.quaternion,
+                angular_velocity_body_radps=state.angular_velocity_body,
+                ground_distance_m=max(0.0, state.position[2]),
+                surface_texture=_surface_texture(state.position),
+            )
+            for original in sensor_suite.update(truth):
+                delivered = _inject_manual_denial(original, forced_denial)
+                sample = delivered.sample
+                if type(sample) is GnssSample:
+                    latest_gnss_state = sample.state
+                elif type(sample) is OpticalFlowSample:
+                    latest_flow_valid = sample.valid; latest_flow_quality = sample.quality
+                elif type(sample) is RangeSample:
+                    latest_range_valid = sample.valid; latest_range_m = sample.distance_m
+                attitude = state.quaternion if type(sample) in (ImuSample, OpticalFlowSample) else None
+                estimator.ingest(delivered, orientation_enu_from_body=attitude)
+            belief = estimator.belief
+            squared_estimator_errors.append(math.dist(belief.position_enu_m, state.position) ** 2)
+            audit.record_localization(sim_time, latest_gnss_state, belief.covariance_trace_m2, latest_flow_quality)
+
+            elapsed_fsm = sim_time - fsm_entered_s
+            if fsm.state is FlightState.TAKEOFF and takeoff_gate.update(world.dt, state.position, home_hover, state.velocity):
+                dispatch_fsm(Event.TARGET_ALTITUDE_REACHED, state)
+            elif fsm.state is FlightState.NAVIGATE:
+                reached = inspection.update_navigation(belief.position_enu_m)
+                if reached is not None:
+                    collect_next_evidence()
+                    if reached == "INSPECTION_003":
+                        collect_next_evidence()
+                    print(f"[ROUTE] reached {reached}", flush=True)
+                if inspection.route_complete:
+                    while evidence_index < len(scenario.evidence_events):
+                        collect_next_evidence()
+                    report = inspection.finish(inspection_evaluator, timestamp_s=sim_time)
+                    write_inspection_reports(
+                        report, json_path=output_dir / "inspection_report.json",
+                        csv_path=output_dir / "inspection_findings.csv",
+                    )
+                    dispatch_fsm(Event.MISSION_COMPLETE, state)
+                    mode_result = control_api.dispatch(FlightCommand(
+                        CommandKind.SET_MODE, "mission", requested_mode=FlightMode.RTL,
+                    ))
+                    audit.record_mode(mode_result.mode)
+                    latest_status = "Inspection complete · returning home"
+            elif fsm.state is FlightState.RETURN_HOME and return_gate.update(world.dt, state.position, home_hover, state.velocity):
+                dispatch_fsm(Event.HOME_REACHED, state)
+                mode_result = control_api.dispatch(FlightCommand(
+                    CommandKind.SET_MODE, "mission", requested_mode=FlightMode.LAND,
+                ))
+                audit.record_mode(mode_result.mode)
+                latest_status = "Home reached · controlled landing"
+            elif fsm.state is FlightState.LAND and landing_gate.update(
+                world.dt,
+                (0.0, 0.0, state.position[2]),
+                (0.0, 0.0, home_ground[2]),
+                state.velocity,
+            ):
+                dispatch_fsm(Event.GROUND_CONTACT, state)
+                latest_status = "MISSION SUCCESS · INSPECTION COMPLETE"
+                final_display_until_s = sim_time + 4.0
+
+            if fsm.state in (FlightState.IDLE, FlightState.ARM, FlightState.COMPLETE, FlightState.FAILSAFE):
+                target = home_ground
+                control_command = ControlCommand(0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), math.dist(state.position, target))
+            elif fsm.state is FlightState.TAKEOFF:
+                target = home_hover
+                control_command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+            elif fsm.state is FlightState.HOVER:
+                candidate = manual_intent if control_api.mode is FlightMode.MANUAL and sim_time <= manual_intent_until_s else NavigationIntent(0.0, 0.0, 0.0, 0.0, FlightMode.HOLD)
+                context = ShieldContext(
+                    belief.position_enu_m, belief.velocity_enu_mps,
+                    belief.position_covariance_diag_m2, latest_flow_quality,
+                    belief.estimator_health, math.hypot(state.attitude[0], state.attitude[1]),
+                    control_api.mode, fsm.state.value, False, True,
+                )
+                shield_result = shield.evaluate(candidate, context, dt_s=world.dt, timestamp_s=sim_time, policy_source="MANUAL_OR_HOLD")
+                latest_shield_decision = shield_result.decision
+                audit.record_shield(shield_result.decision)
+                if shield_result.executed_action.mode_intent is FlightMode.HOLD:
+                    target = hold_target
+                else:
+                    target = intent_to_physical_setpoint(
+                        shield_result.executed_action, state.position, state.attitude[2], 0.65,
+                    ).position_enu_m
+                control_command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+            elif fsm.state is FlightState.NAVIGATE:
+                if control_api.mode is FlightMode.HOLD:
+                    candidate = NavigationIntent(
+                        0.0, 0.0, 0.0, 0.0, FlightMode.HOLD,
+                    )
+                else:
+                    observation = NavigationObservation(
+                        timestamp_s=belief.timestamp_s, gnss_state=latest_gnss_state,
+                        flow_valid=latest_flow_valid,
+                        flow_quality=latest_flow_quality if latest_flow_valid else 0.0,
+                        range_valid=latest_range_valid,
+                        range_m=latest_range_m if latest_range_valid else None,
+                        localization_regions=(LocalizationRegion(
+                            "PAVED_INSPECTION_BAND", (0.0, -95.0, 6.0), 14.0, 0.85,
+                        ),),
+                    )
+                    decision = planner.plan(
+                        belief,
+                        observation,
+                        inspection.navigation.current_target,
+                    )
+                    candidate = decision.intent
+                    vertical_error_m = (
+                        inspection.navigation.current_target[2]
+                        - belief.position_enu_m[2]
+                    )
+                    if (
+                        candidate.mode_intent is FlightMode.AUTO
+                        and abs(vertical_error_m) < 0.25
+                    ):
+                        # A full-scale route altitude deadband prevents sensor noise
+                        # from turning level flight into repeated descent requests.
+                        candidate = NavigationIntent(
+                            candidate.vx_mps, candidate.vy_mps, 0.0,
+                            candidate.yaw_rate_rps, candidate.mode_intent,
+                        )
+                    if unsafe_pending:
+                        candidate = NavigationIntent(
+                            6.0, 0.0, -4.0, 3.5, FlightMode.AUTO,
+                        )
+                        unsafe_pending = False
+                        latest_status = "Unsafe policy proposal · PRAHARI evaluating"
+                context = ShieldContext(
+                    belief.position_enu_m, belief.velocity_enu_mps,
+                    belief.position_covariance_diag_m2, latest_flow_quality,
+                    belief.estimator_health, math.hypot(state.attitude[0], state.attitude[1]),
+                    control_api.mode, fsm.state.value, False, True,
+                )
+                shield_result = shield.evaluate(
+                    candidate, context, dt_s=world.dt, timestamp_s=sim_time,
+                    policy_source="BELIEF_CLASSICAL_WITH_CONTROLLED_COUNTEREXAMPLE",
+                )
+                latest_shield_decision = shield_result.decision
+                audit.record_shield(shield_result.decision)
+                if shield_result.decision is not ShieldDecision.PASS:
+                    latest_status = f"PRAHARI {shield_result.decision.value}: unsafe proposal contained"
+                    print(f"[SHIELD] t={sim_time:.2f}s {shield_result.decision.value}: {shield_result.record.reason}", flush=True)
+                executed = shield_result.executed_action
+                if executed.mode_intent is FlightMode.HOLD:
+                    target = hold_target
+                elif executed.mode_intent is FlightMode.FAILSAFE:
+                    target = state.position
+                else:
+                    target = intent_to_physical_setpoint(
+                        executed, state.position, state.attitude[2], 1.50,
+                        max_horizontal_speed_mps=shield_config.max_horizontal_speed_mps,
+                        max_vertical_speed_mps=shield_config.max_vertical_speed_mps,
+                        max_yaw_rate_rps=shield_config.max_yaw_rate_rps,
+                    ).position_enu_m
+                control_command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+            elif fsm.state is FlightState.RETURN_HOME:
+                target = home_hover
+                control_command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+            else:
+                landing_z = max(home_ground[2], home_hover[2] - 0.45 * elapsed_fsm)
+                target = (home_ground[0], home_ground[1], landing_z)
+                control_command = controller.compute(state.position, state.velocity, state.quaternion, state.angular_velocity_body, target, vehicle.mass)
+
+            weather = provider.sample(sim_time)
+            wind_velocity = weather.wind_velocity_enu_mps
+            if sim_time < gust_until_s and weather.wind_speed_mps > 0.0:
+                gust_scale = weather.gust_mps / weather.wind_speed_mps
+                wind_velocity = tuple(component * gust_scale for component in wind_velocity)
+            wind_force = aerodynamic_drag_force_n(
+                state.velocity, wind_velocity, air_density_kg_m3=1.17,
+                drag_coefficient=1.0, reference_area_m2=0.0010,
+            )
+            if not control_api.armed or fsm.state in (FlightState.IDLE, FlightState.COMPLETE):
+                wind_force = (0.0, 0.0, 0.0)
+            audit.maximum_wind_force_n = max(audit.maximum_wind_force_n, math.hypot(*wind_force))
+
+            collision = _inside_collision_mass(state.position, world)
+            if collision and not collision_latched:
+                collision_count += 1; collision_latched = True
+            elif not collision:
+                collision_latched = False
+            physical_unsafe = (
+                math.hypot(*state.velocity) > 5.0 or state.position[2] > 12.0
+                or math.hypot(state.attitude[0], state.attitude[1]) > math.radians(55.0)
+            )
+            if physical_unsafe and not safety_latched:
+                safety_violation_count += 1; safety_latched = True
+            elif not physical_unsafe:
+                safety_latched = False
+
+            if sim_time >= next_gpu_sample_s:
+                memory_mib, utilization, detected_gpu = _gpu_metrics()
+                if memory_mib is not None:
+                    peak_gpu_memory_mib = max(peak_gpu_memory_mib or 0.0, memory_mib)
+                if utilization is not None:
+                    peak_gpu_utilization_percent = max(peak_gpu_utilization_percent or 0.0, utilization)
+                gpu_name = detected_gpu or gpu_name
+                next_gpu_sample_s = sim_time + 5.0
+
+            if sim_time >= next_visual_update_s:
+                snapshot = DashboardSnapshot(
+                    sim_time, fsm.state, control_api.mode, control_api.armed,
+                    state.position, target, latest_gnss_state,
+                    belief.covariance_trace_m2, belief.estimator_health,
+                    latest_flow_quality, weather.source, weather.wind_speed_mps,
+                    weather.gust_mps, latest_shield_decision, len(shield.interventions),
+                    len(inspection.navigation.reached), len(scenario.plan.route_enu_m),
+                    len(inspection.detections), latest_status,
+                )
+                if dashboard is not None:
+                    dashboard.update(snapshot)
+                    world.follow_camera(state.position)
+                    world.set_weather_visual(weather.cloud_cover, weather.precipitation_mm_h)
+                next_visual_update_s = sim_time + 0.20
+
+            if not telemetry or sim_time - float(telemetry[-1]["timestamp_s"]) >= 0.10 - 1e-9:
+                telemetry.append({
+                    "timestamp_s": sim_time, "fsm_state": fsm.state.value,
+                    "control_mode": control_api.mode.value,
+                    "true_x_m": state.position[0], "true_y_m": state.position[1], "true_z_m": state.position[2],
+                    "estimated_x_m": belief.position_enu_m[0], "estimated_y_m": belief.position_enu_m[1], "estimated_z_m": belief.position_enu_m[2],
+                    "covariance_trace_m2": belief.covariance_trace_m2,
+                    "gnss_state": latest_gnss_state.value, "flow_quality": latest_flow_quality,
+                    "wind_speed_mps": weather.wind_speed_mps,
+                    "wind_force_n": math.hypot(*wind_force),
+                    "shield_decision": latest_shield_decision.value,
+                    "shield_interventions": len(shield.interventions),
+                    "route_points_reached": len(inspection.navigation.reached),
+                    "findings": len(inspection.detections),
+                })
+
+            screenshot_event = None
+            if forced_denial:
+                screenshot_event = "gnss_denial"
+            if latest_shield_decision is not ShieldDecision.PASS:
+                screenshot_event = "shield_intervention"
+            if len(inspection.navigation.reached) >= 3:
+                screenshot_event = "inspection_target"
+            if fsm.state is FlightState.COMPLETE:
+                screenshot_event = "mission_complete"
+            if (
+                args.screenshot
+                and not args.headless
+                and screenshot_event is not None
+                and screenshot_event not in screenshots_requested
+            ):
+                try:
+                    from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                    capture_viewport_to_file(
+                        get_active_viewport(),
+                        file_path=str(screenshot_paths[screenshot_event]),
+                    )
+                    screenshots_requested.add(screenshot_event)
+                except Exception as error:
+                    print(
+                        f"[SCREENSHOT] {screenshot_event} request failed: {error}",
+                        flush=True,
+                    )
+
+            vehicle.apply_command(
+                control_command, external_force_enu_n=wind_force,
+                quaternion_wxyz=state.quaternion,
+            )
+            world.sim.step()
+            vehicle.update(world.dt)
+            sim_time += world.dt
+            if final_display_until_s is not None and sim_time >= final_display_until_s:
+                break
+    finally:
+        if dashboard is not None:
+            dashboard.close()
+
+    final_state = vehicle.read_state()
+    audit.peak_gpu_memory_mib = peak_gpu_memory_mib
+    acceptance = audit.acceptance(
+        route_complete=inspection.route_complete, collisions=collision_count,
+        safety_violations=safety_violation_count,
+    )
+    mission_success = all(acceptance.values())
+    estimator_rmse_m = math.sqrt(math.fsum(squared_estimator_errors) / len(squared_estimator_errors))
+    summary = {
+        "schema_version": 2, "run_id": run_id,
+        "integration_level": "FULL_MISSION_ACCEPTANCE",
+        "mission_success": mission_success,
+        "inspection_complete": bool(report is not None and inspection.route_complete),
+        "final_fsm_state": fsm.state.value, "acceptance": acceptance,
+        "collisions": collision_count, "safety_violations": safety_violation_count,
+        "shield_interventions": len(shield.interventions),
+        "shield_decision_counts": {
+            decision.value: sum(item is decision for item in audit.shield_decisions)
+            for decision in ShieldDecision
+        },
+        "estimator_rmse_m": estimator_rmse_m,
+        "covariance_growth_during_denial_m2": audit.covariance_growth_during_denial_m2,
+        "final_position_error_m": math.dist(final_state.position, home_ground),
+        "path_length_m": path_length_m, "mission_time_s": sim_time,
+        "wall_time_s": time.perf_counter() - wall_started,
+        "weather": {
+            "requested_provider": args.weather, "last_source": provider.sample(sim_time).source,
+            "maximum_physical_force_n": audit.maximum_wind_force_n,
+        },
+        "gnss_denial_duration_s": audit.denial_duration_s,
+        "flow_quality_range": [audit.minimum_flow_quality, audit.maximum_flow_quality],
+        "inspection_findings": len(inspection.detections),
+        "route_points_reached": len(inspection.navigation.reached),
+        "route_point_count": len(scenario.plan.route_enu_m),
+        "peak_gpu_memory_mib": peak_gpu_memory_mib,
+        "peak_gpu_utilization_percent": peak_gpu_utilization_percent,
+        "gpu": gpu_name, "vram_target_mib": 7168.0,
+        "vram_target_met": peak_gpu_memory_mib is not None and peak_gpu_memory_mib < 7168.0,
+        "world_provider": BennettEnvironment.provider_name,
+        "world_accuracy_notice": "OSM campus boundary; local building masses are approximate and not surveyed",
+        "single_drone": True, "vehicle_mass_kg": vehicle.mass,
+        "physical_control": "geometric body-wrench controller through PhysX; no pose writes",
+        "command_driver": "OPERATOR_UI_KEYBOARD" if args.operator else "DETERMINISTIC_AUTO_STORY_THROUGH_SHARED_COMMAND_API",
+        "ui_created": dashboard is not None,
+        "viewport_screenshots": {
+            event: str(path) if path.is_file() else None
+            for event, path in screenshot_paths.items()
+        },
+        "known_estimator_input_limitation": "simulated perfect attitude input; translational state remains sensor-estimated",
+    }
+    telemetry_path = output_dir / "telemetry.csv"
+    with telemetry_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(telemetry[0]))
+        writer.writeheader(); writer.writerows(telemetry)
+    _atomic_json(output_dir / "summary.json", summary)
+    manifest = {
+        "schema_version": 1, "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": _git_output("rev-parse", "HEAD"),
+        "git_dirty": bool(_git_output("status", "--porcelain")),
+        "isaac_sim_version": (Path(os.environ.get("ISAAC_PATH", r"C:\isaacsim")) / "VERSION").read_text(encoding="utf-8").strip(),
+        "seed": 29, "algorithm": "CLASSICAL_BELIEF_NAVIGATION_WITH_PRAHARI_SHIELD",
+        "world": BennettEnvironment.provider_name, "weather": args.weather,
+        "sensor_config_sha256": _sha256(ROOT / "configs" / "sensors" / "default.yaml"),
+        "estimator_config_sha256": _sha256(ROOT / "configs" / "estimator" / "default.yaml"),
+        "navigation_config_sha256": _sha256(ROOT / "configs" / "navigation" / "classical.yaml"),
+        "shield_config_sha256": _sha256(ROOT / "configs" / "shield" / "default.yaml"),
+        "inspection_config_sha256": _sha256(ROOT / "configs" / "inspection" / "bennett_demo.yaml"),
+        "success": mission_success,
+    }
+    _atomic_json(output_dir / "manifest.json", manifest)
+    print("[SUMMARY] " + json.dumps(summary, sort_keys=True), flush=True)
+    return 0 if mission_success else 2
+
+
+exit_code = 3
+main_returned = False
+try:
+    exit_code = main()
+    main_returned = True
+finally:
+    simulation_app.close()
+if main_returned:
+    launch_token = os.environ.get("PRAHARI_LAUNCH_TOKEN")
+    if launch_token is not None:
+        if not launch_token.isdigit() or len(launch_token) > 24:
+            raise RuntimeError("invalid PRAHARI_LAUNCH_TOKEN")
+        _atomic_json(
+            ROOT / "logs" / "professor_demo" / f"_launcher_receipt_{launch_token}.json",
+            {"schema_version": 1, "exit_code": exit_code},
+        )
+raise SystemExit(exit_code)

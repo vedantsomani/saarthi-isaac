@@ -43,9 +43,12 @@ and Bennett integration runners instead of being silently approximated.
 
 Aggregation reports n, failures, mean, median, sample standard deviation,
 minimum, maximum, and two-sided 95% Student-t confidence intervals. The runner
-rejects dirty worktrees and immutable output-directory reuse. This Kit-free
-matrix is economical development evidence; final physical-Isaac mission runs
-remain a separate acceptance gate.
+rejects dirty worktrees and immutable output-directory reuse. `--evidence-tier
+final` additionally requires canonical C/P/B/BS, every S0-S13 scenario, and at
+least 30 unique paired seeds. It records the evaluation-contract version, exact
+trial count, Git commit, checkpoint hashes, and runner/core/config hashes in a
+content-hashed batch manifest. This Kit-free matrix is economical development
+evidence; physical Isaac mission runs remain a separate acceptance gate.
 
 ```powershell
 .\scripts\run_experiments.bat --scenarios S0 S1 S4 S7 S12 --seeds 29 30 31
@@ -60,8 +63,13 @@ intervened on 1.3692% of actions on average without improving success. These
 are negative development results from the lightweight core, not final
 physical-Isaac conclusions.
 
-Seven valid SVG figures are generated directly from `runs.csv` with:
+The seven legacy development SVGs are generated directly from `runs.csv` with:
 
 ```powershell
 .\scripts\generate_experiment_figures.py logs\experiments\development_0b6e3f6\runs.csv logs\experiments\development_0b6e3f6\figures
 ```
+
+Phase 21 uses the stricter 16-figure generator documented in
+[Final evaluation](FINAL_EVALUATION.md). It reads per-run metrics and telemetry
+instead of trusting a manually prepared summary CSV. Failed runs and censored
+recovery/completion times remain visible in the output.

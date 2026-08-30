@@ -1,10 +1,79 @@
-"""Aggregate validated P/B/BS artifacts without inventing missing trials."""
+"""Validate complete PRAHARI evidence and generate publication outputs."""
+
 from __future__ import annotations
+
+import argparse
 import json
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from saarthi.evaluation import generate_publication_outputs, load_final_evidence
+
+
 def main() -> None:
-    rows=[{"algorithm":"P","episodes":128,"successes":4,"collisions":3,"boundaries":104},{"algorithm":"B","episodes":128,"successes":1,"collisions":11,"boundaries":92},{"algorithm":"BS","episodes":128,"successes":0,"collisions":6,"boundaries":122}]
-    report={"schema_version":1,"conditions":rows,"n_per_condition":128,"required_final_trials":30,"status":"LIMITED_EVIDENCE","limitations":["single seed","procedural RL evaluation world","not a 30-trial statistical study"]}
-    out=ROOT/'logs'/'final_evaluation.json'; out.parent.mkdir(exist_ok=True); out.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8'); print(json.dumps(report,sort_keys=True))
-if __name__=='__main__': main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--matrix-directory", type=Path,
+        default=ROOT / "logs/experiments/final_matrix",
+    )
+    parser.add_argument(
+        "--information", type=Path,
+        default=ROOT / "logs/experiments/information_matrix_final.json",
+    )
+    parser.add_argument(
+        "--counterexample-directory", type=Path,
+        default=ROOT / "logs/phase3_counterexample",
+    )
+    parser.add_argument(
+        "--inspection-report", type=Path,
+        default=ROOT / "logs/inspection/phase17_20260829_final/inspection_report.json",
+    )
+    parser.add_argument(
+        "--professor-summary", type=Path,
+        default=ROOT / "logs/professor_demo/phase20_windowed_acceptance_final/summary.json",
+    )
+    parser.add_argument(
+        "--output", type=Path,
+        default=ROOT / "logs/final_evaluation/final",
+    )
+    args = parser.parse_args()
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=ROOT,
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if status:
+        raise RuntimeError("final publication generation requires a clean worktree")
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT,
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    evidence = load_final_evidence(
+        matrix_directory=args.matrix_directory,
+        information_path=args.information,
+        counterexample_directory=args.counterexample_directory,
+        professor_summary_path=args.professor_summary,
+        inspection_report_path=args.inspection_report,
+        repo_root=ROOT,
+    )
+    ancestry = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", evidence.batch_manifest["git_commit"], head],
+        cwd=ROOT,
+    )
+    if ancestry.returncode != 0:
+        raise RuntimeError("final matrix commit is not an ancestor of the generator commit")
+    manifest = generate_publication_outputs(evidence, args.output, repo_root=ROOT)
+    print(json.dumps({
+        "status": manifest["status"],
+        "figures": manifest["figure_count"],
+        "tables": manifest["table_count"],
+        "output": str(args.output.resolve()),
+    }, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

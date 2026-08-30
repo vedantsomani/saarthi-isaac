@@ -232,13 +232,22 @@ class InspectionEvaluator:
 class InspectionMission:
     """Stateful collection workflow without simulator or ground-truth access."""
 
-    def __init__(self, plan: InspectionPlan, detector: AnomalyDetector) -> None:
+    def __init__(
+        self,
+        plan: InspectionPlan,
+        detector: AnomalyDetector,
+        *,
+        route_tolerance_m: float = 0.5,
+    ) -> None:
         if type(plan) is not InspectionPlan or not callable(getattr(detector, "detect", None)):
             raise ValueError("inspection mission requires a plan and detector")
+        tolerance = finite(route_tolerance_m, "route_tolerance_m")
+        if tolerance <= 0.0:
+            raise ValueError("route_tolerance_m must be positive")
         self.plan = plan
         self.detector = detector
         route = tuple(
-            Waypoint(f"INSPECTION_{index:03d}", point, 0.5)
+            Waypoint(f"INSPECTION_{index:03d}", point, tolerance)
             for index, point in enumerate(plan.route_enu_m, start=1)
         )
         home = plan.route_enu_m[0]

@@ -182,7 +182,7 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **FAILURES:** The prior origin (`37.3352,-79.5186`) was in Virginia and was replaced. NVIDIA geospatial schema 0.0.1 is installed; Cesium for Omniverse and a Cesium ion token are not present.
 - **FIXES:** Implemented exact local tangent conversion and a credential-free, source-attributed OSM boundary with clearly non-surveyed presentation masses and reliable collision proxies.
 - **COMMIT:** Pending.
-- **REMAINING:** Live streamed photorealistic tiles remain an optional credential/extension-dependent enhancement; Phase 20 must load the verified fallback visibly.
+- **REMAINING:** Live streamed photorealistic tiles remain an optional credential/extension-dependent enhancement. Phase 20 visibly loaded the verified OSM-boundary/approximate-mass fallback and labels it accordingly.
 
 ## Phase 15 — live and replayable weather
 
@@ -194,7 +194,7 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **FAILURES:** The former class emitted only a synthetic force/visibility triple and lacked provider, replay, live fallback, meteorological direction, or relative-air drag. Live model data is not campus microclimate truth.
 - **FIXES:** Implemented deterministic providers and explicit physical translation while keeping optional network failure nonfatal and credential-free.
 - **COMMIT:** `8e2ee38` (`prahari: add deterministic and live weather providers`).
-- **REMAINING:** Phase 20 must display source/wind/gust and use the force through the physical simulation path; visual fog/rain is best-effort.
+- **REMAINING:** Phase 20 displays source/wind/gust and applies measured aerodynamic force through PhysX. Volumetric fog/rain remains a best-effort aesthetic extension and is not required for deterministic evidence.
 
 ## Phase 16 — manual, HOLD, and AUTO flight control
 
@@ -206,7 +206,7 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **FAILURES:** The first combined test invocation reported 38 passes plus a pytest setup error because the user temp/cache paths denied access. The original placeholder stopped at a velocity intent and did not demonstrate a controller target.
 - **FIXES:** Reran with an ignored repository-local base temp and no cache provider; added an SI-unit physical target adapter and optional yaw target to the existing wrench controller.
 - **COMMIT:** Milestone subject `prahari: add manual flight control contract` (use `git log` for the hash).
-- **REMAINING:** Phase 20 must bind the existing button/key registries to the visible Isaac panel and demonstrate physical keyboard/UI flight. RTL/LAND execution is supplied by the mission layer rather than the generic velocity adapter.
+- **REMAINING:** Phase 20 binds the button/key registries to a visible Kit panel and routes both through `FlightCommandAPI`; deterministic acceptance exercises the same command API with controls locked, while `--operator` enables real keyboard/buttons. Desktop-level interaction capture was unavailable on this host. RTL/LAND execution remains mission-owned.
 
 ## Phase 17 — infrastructure assessment mission
 
@@ -218,7 +218,7 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **FAILURES:** The former placeholder only checked whether target names occurred in a tuple; it had no readiness, route, evidence, detector, FSM-state, confidence, geotag, truth boundary, or report artifact. The first new design could finalize without route progression.
 - **FIXES:** Replaced the stub with the modular typed workflow, confined truth to post-detection evaluation, and made complete existing-mission waypoint progression a report precondition.
 - **COMMIT:** Milestone subject `prahari: add infrastructure assessment mission` (use `git log` for the hash).
-- **REMAINING:** Phase 20 must physically fly the route, connect real simulator evidence callbacks, react through existing navigation/weather/obstacle layers, return, and land. The v1 detector is explicitly synthetic/known-anomaly logic, not open-world vision.
+- **REMAINING:** Phase 20 physically flew all five route points, bound measurement-driven estimator/planner/weather/shield callbacks, generated reports, returned, and landed. The v1 detector remains explicitly synthetic/known-anomaly logic, not open-world vision.
 
 ## Phase 18 — HIL transport
 
@@ -246,36 +246,36 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 
 ## Phase 20 — final visual professor demo
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending dashboard, controls, scenario orchestration, launcher, and summary.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending windowed end-to-end acceptance.
-- **MEASUREMENTS:** None.
-- **FAILURES:** The v0.1 primitive arena does not satisfy PRAHARI visual/demo scope.
-- **FIXES:** Pending.
-- **COMMIT:** Pending.
-- **REMAINING:** Complete 27-step story under practical VRAM limits.
+- **STATUS:** VERIFIED
+- **FILES:** `scripts/run_prahari_demo.bat`; physical `scripts/run_professor_demo.py`; `src/saarthi/demo/`; `src/saarthi/sim/prahari_{world,dashboard}.py`; world-force integration in `src/saarthi/sim/vehicle.py`; explicit inspection presentation tolerance; demo/model/vehicle/inspection tests; `docs/PROFESSOR_DEMO.md`; updated architecture/README/status docs.
+- **COMMANDS:** Separate `--viz none --smoke-seconds 2` simulator smoke; `--viz none --run-id phase20_headless_acceptance` full mission; windowed `--run-id phase20_windowed_acceptance_final --screenshot`; bundled-Python full pure pytest with explicit ignored-log basetemp; strict summary/manifest readback and renderer-image inspection.
+- **TESTS:** The complete pure suite passes 402 tests with one Isaac-marked test deselected. Phase 20 focused coverage includes measured acceptance logic, safe operator-command/FSM supervision, explicit/default route tolerance, quaternion/body-force math, normalization, and invalid inputs. Simulator smoke, headless full mission, and final windowed full mission all passed at their explicitly distinct integration levels.
+- **MEASUREMENTS:** Final windowed run reached `COMPLETE` at 151.28 s and displayed the summary through 155.28 simulated seconds; 5/5 route points; four findings; zero collisions; zero safety violations; one P5 `MODIFY` and 6,489 `PASS` decisions; 16.00 s denial; 0.021540 m² covariance growth; 0.201312 m estimator RMSE; 0.374245 m final error; 151.346985 m path; 0.035256 N maximum weather force; flow-quality range 0.000–0.714864. Peak RTX 5070 Laptop GPU use was 4,485 MiB and 57%, below the 7,168 MiB target. Headless acceptance used 2,224 MiB.
+- **FAILURES:** The old runner was a text-only manifest stub. The first windowed attempt was invalidated when an external keyboard event injected LAND during the deterministic story, correctly causing repeated P7 rejection of AUTO. Initial renderer review also found an empty-field composition and an oversized route beacon. Desktop UI capture failed because the in-app native control pipe was unavailable twice. A later managed-sandbox probe showed Kit can terminate before world creation while its Python process reports zero and leaves an empty run directory.
+- **FIXES:** Replaced the stub with official AppLauncher/SimulationContext/Crazyflie execution, real sensors/belief/planner/shield/controller/PhysX/weather/inspection integration, measured acceptance, atomic artifacts, and a visible Kit dashboard. Deterministic mode now locks external controls while `--operator` enables the same API; HOLD pauses NAVIGATE, RTL enters the preserved return transition, and LAND is supervisor-gated to the safe descent sequence. The camera follows at close physical scale; lightweight inspection paths/pavilion/solar/mast props and subtle beacons provide campus-assessment context. Added separate denial/shield/inspection/COMPLETE viewport captures, a per-invocation launcher receipt that makes premature Kit shutdown nonzero, and the honest dashboard-capture limitation.
+- **COMMIT:** Milestone subject `prahari: add physical Bennett professor demo` (use `git log` for the hash after commit).
+- **REMAINING:** No critical Phase 20 software or simulator gate remains. Surveyed/photogrammetric Bennett assets, open-world perception, real attitude estimation, and automated desktop capture are explicitly outside the verified claim.
 
 ## Phase 21 — complete research evaluation
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending final manifests, real logs, aggregates, figures, tables, and adversarial conclusions.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending evaluator and evidence-integrity reruns.
-- **MEASUREMENTS:** None.
-- **FAILURES:** No PRAHARI research result exists yet.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** Matched multi-seed evaluation, honest negative results, and publication-quality real-data artifacts.
+- **STATUS:** FAILED GATE (surrogate matrix exists; independent audit found hard research-validity failures)
+- **FILES:** Exact scenario denial compiler and recovery/censor metrics; final/development evidence-tier gates; hashed batch and information manifests; strict `src/saarthi/evaluation/` evidence loader; real-data 16-figure/7-table generator; rewritten `scripts/final_evaluation.py`; evaluator tests; `docs/FINAL_EVALUATION.md`; updated methodology/status docs.
+- **COMMANDS:** Bundled-Python focused evaluation/runner/vector tests; complete Kit-free pytest gate; `git diff --check`; the frozen 30-seed commands are in `docs/FINAL_EVALUATION.md` and intentionally require a clean worktree.
+- **TESTS:** 21 focused evidence/experiment/vector/plot tests pass. A full synthetic-shaped artifact test (structural only, never research data) generates and verifies all 16 SVGs, 16 PNGs, 16 figure-source CSVs, seven tables, report, and output hashes. The complete pure gate passes 410 tests with one Isaac-marked test deselected. The final bundle independently validates 56/56 output hashes and Figure 7 scenario ordering.
+- **MEASUREMENTS:** Surrogate snapshot `final_466f5ab` has 1,680 trials and six successes, but these values are not final research claims. After the EKF/safety repairs and bounded planner bridge, C reached S0/S2/S3 for seed 29 and achieved 22/28 in a two-seed S0-S13 smoke probe. Full 120-update Isaac retrains completed for P (checkpoint `f986c2e…`, held-out success 2/128, boundary rate 0.703) and B (checkpoint `90f3f4c…`, held-out success 0/128, boundary rate 0.883); these are diagnostic dirty-worktree artifacts, not final matrix evidence. A matched S0 probe recorded C success with zero property violations, P/B candidate=residual violations, and BS candidate violations with zero residual violations. The full paired matrix remains to be regenerated.
+- **FAILURES:** The old evaluator hard-coded three single-seed 128-episode rows. The old scenario runner randomized scheduled outage start times while manifests claimed a fixed 0.5 s start, treated S11 as one continuous denial, and reported recovery time as an unconditional zero. The current managed filesystem cannot create `.git/index.lock`, so the required clean commit/final matrix cannot start in this worktree state.
+- **FIXES:** Removed hard-coded result rows; added exact half-open scheduled/intermittent/recovery intervals at both execution and manifest boundaries; measured and censored recovery/completion metrics; enforced final 30-seed canonical selection; authenticated commit/source hashes; rejected incomplete/dirty/mismatched evidence; generated every figure from a retained source CSV; carried S14-S16 claim boundaries into report limitations.
+- **COMMIT:** Clean local snapshot commits `b923046` (evidence), `3d292b6`/`41857e4` (visual fixes), and `466f5ab` (numeric scenario ordering). Main `.git` remains metadata-read-only (`.git/index.lock` denied); no claim is made that the main checkout is clean.
+- **REMAINING:** Retrain/regenerate the full paired matrix with the EKF/safety/digest repairs, then re-audit. The accepted S16 run remains dirty-provenance evidence.
 
 ## Phase 22 — final documentation and reproducibility audit
 
-- **STATUS:** NOT_STARTED
-- **FILES:** Pending final README, technical docs, paper outline, reproduction record, and audit report.
-- **COMMANDS:** Pending.
-- **TESTS:** Pending the complete mandated rerun matrix.
-- **MEASUREMENTS:** None.
-- **FAILURES:** None recorded.
-- **FIXES:** None.
-- **COMMIT:** Pending.
-- **REMAINING:** Independent criterion-by-criterion audit, clean worktree, final commits, and exact commands.
+- **STATUS:** FAILED GATE (independent read-only review complete; Phase 21 repair work remains)
+- **FILES:** `README.md`, `docs/PAPER_OUTLINE.md`, `docs/PHASE22_AUDIT.md`, `docs/REPRODUCIBILITY_AUDIT.md`, and updated final-evaluation/status records.
+- **COMMANDS:** Bundled-Python full pure gate and `scripts\run_v01_regression.bat pure` both pass 408 tests with one Isaac-marked test deselected. Frozen final matrix, information, publication, counterexample, and professor-demo commands are recorded in `docs/FINAL_EVALUATION.md` and `docs/PHASE22_AUDIT.md`.
+- **TESTS:** Full pure suite rerun after final documentation: 410 passed, 1 deselected. Isaac smoke rerun completed with `SMOKE_PASS` (120 steps, asset loaded, force applied, readable initial/final positions). The clean snapshot publication bundle remains 56/56 hash-valid.
+- **MEASUREMENTS:** No new research measurements; Phase 22 records and audits the Phase 21 evidence and its negative conclusions.
+- **FAILURES:** Main Git metadata remains read-only (`.git/index.lock` denied); the accepted S16 run has dirty provenance and cannot be rerun from a post-commit checkout until Kit user directories are writable.
+- **FIXES:** Added paper-ready outline, criterion-by-criterion evidence ledger, explicit claim audit, final-result README wording, and reproducibility blocker record.
+- **COMMIT:** Main commit remains blocked by filesystem policy; Phase 21 evidence is preserved in clean local snapshot commits through `d5c2745`.
+- **REMAINING:** Repair the hard Phase 21 findings and rerun the complete evidence/audit pipeline; do not announce PRAHARI v1.0 completion yet.

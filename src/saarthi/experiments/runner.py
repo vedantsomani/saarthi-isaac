@@ -44,6 +44,64 @@ from saarthi.shield import (
 from .framework import Scenario
 
 
+EVALUATION_CONTRACT_VERSION = 2
+
+
+def validate_evidence_selection(
+    evidence_tier: str,
+    *,
+    algorithms: tuple[str, ...],
+    scenario_ids: tuple[str, ...],
+    seeds: tuple[int, ...],
+) -> None:
+    """Reject incomplete selections that are labelled as final evidence."""
+
+    if evidence_tier not in {"smoke", "development", "final"}:
+        raise ValueError("evidence tier must be smoke, development, or final")
+    if evidence_tier != "final":
+        return
+    if algorithms != ("C", "P", "B", "BS"):
+        raise ValueError("final evidence requires C P B BS in canonical order")
+    if scenario_ids != tuple(f"S{index}" for index in range(14)):
+        raise ValueError("final evidence requires S0 through S13 in canonical order")
+    if len(seeds) < 30 or len(set(seeds)) != len(seeds):
+        raise ValueError("final evidence requires at least 30 unique paired seeds")
+
+
+def scenario_denial_intervals(
+    scenario: Scenario,
+    *,
+    episode_length_s: float,
+) -> tuple[tuple[float, float], ...]:
+    """Compile a scenario profile into exact half-open evaluation intervals."""
+
+    if type(scenario) is not Scenario:
+        raise ValueError("scenario must be Scenario")
+    if (
+        type(episode_length_s) not in (int, float)
+        or type(episode_length_s) is bool
+        or not math.isfinite(float(episode_length_s))
+        or episode_length_s <= 1.0
+    ):
+        raise ValueError("episode length must be finite and greater than one second")
+    if scenario.gnss_profile == "AVAILABLE" or scenario.denial_duration_s <= 0.0:
+        return ()
+    duration_s = min(scenario.denial_duration_s, float(episode_length_s) - 0.5)
+    if scenario.gnss_profile != "INTERMITTENT":
+        return ((0.5, 0.5 + duration_s),)
+    segment_count = 4
+    segment_duration_s = duration_s / segment_count
+    remaining_s = float(episode_length_s) - 0.5 - duration_s
+    gap_s = min(1.0, remaining_s / (segment_count - 1))
+    intervals = []
+    start_s = 0.5
+    for _ in range(segment_count):
+        end_s = start_s + segment_duration_s
+        intervals.append((start_s, end_s))
+        start_s = end_s + gap_s
+    return tuple(intervals)
+
+
 def _json_ready(value: Any) -> Any:
     return json.loads(json.dumps(value, allow_nan=False, default=str))
 
@@ -128,7 +186,18 @@ def _classical_action(
     target = observation[0:3] + observation[6:9]
     decision = planner.plan(_belief(observation, timestamp_s), nav_observation, tuple(float(value) for value in target), previous)
     intent = decision.intent
-    action = torch.tensor((intent.vx_mps, intent.vy_mps, intent.vz_mps), dtype=torch.float32, device=observation.device) / max_speed_mps
+    # The point-mass bridge has inertial lag; preserve the planner's selected
+    # collision-free direction while commanding its bounded cruise speed.
+    velocity = torch.tensor((intent.vx_mps, intent.vy_mps, intent.vz_mps), dtype=torch.float32, device=observation.device)
+    magnitude = torch.linalg.vector_norm(velocity[:2])
+    if decision.reason == "LOCAL_PLAN" and float(magnitude) > 1.0e-6:
+        if float(observation[22]) > 0.55:
+            direction = target - observation[0:3]
+            direction_norm = torch.linalg.vector_norm(direction).clamp_min(1.0e-6)
+            velocity = direction / direction_norm * max_speed_mps
+        else:
+            velocity[:2] *= min(2.5, max_speed_mps / float(magnitude))
+    action = velocity / max_speed_mps
     return action.clamp(-1.0, 1.0), intent, decision.reason
 
 
@@ -166,6 +235,40 @@ def _write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: tuple[str, ..
         writer.writerows(rows)
 
 
+def _measure_recovery(
+    telemetry: list[dict[str, Any]],
+    denial_intervals: tuple[tuple[float, float], ...],
+) -> tuple[float | None, int, int]:
+    """Measure covariance recovery after the last completed denial interval.
+
+    Recovery is the first GNSS-available sample whose covariance trace is no
+    larger than the final pre-denial trace. If the episode exposes a recovery
+    period but never reaches that threshold, the duration is right-censored at
+    the final sample. Episodes without a completed denial have no recovery-time
+    observation and are marked censored when a denial was scheduled.
+    """
+
+    if not denial_intervals:
+        return None, 0, 0
+    final_timestamp_s = float(telemetry[-1]["timestamp_s"])
+    completed = [interval for interval in denial_intervals if interval[1] <= final_timestamp_s + 1e-9]
+    if not completed:
+        return None, 1, 0
+    start_s, end_s = completed[-1]
+    before = [row for row in telemetry if float(row["timestamp_s"]) < start_s]
+    if not before:
+        return None, 1, 1
+    baseline_trace_m2 = float(before[-1]["covariance_trace_m2"])
+    after = [
+        row for row in telemetry
+        if float(row["timestamp_s"]) >= end_s - 1e-9 and bool(row["gnss_available"])
+    ]
+    for row in after:
+        if float(row["covariance_trace_m2"]) <= baseline_trace_m2:
+            return max(0.0, float(row["timestamp_s"]) - end_s), 0, 1
+    return max(0.0, final_timestamp_s - end_s), 1, 1
+
+
 def run_trial(
     *,
     algorithm: str,
@@ -184,7 +287,15 @@ def run_trial(
         raise ValueError("algorithm must be C, P, B, or BS")
     config = scenario_environment_config(base_config, scenario, seed=seed)
     output_directory.mkdir(parents=True, exist_ok=False)
-    env = VectorizedNavigationCore(config, device=device)
+    denial_intervals = scenario_denial_intervals(
+        scenario,
+        episode_length_s=config.episode_length_s,
+    )
+    env = VectorizedNavigationCore(
+        config,
+        device=device,
+        gnss_denial_intervals_s=denial_intervals,
+    )
     env.set_curriculum_level(config.max_curriculum_level)
     observation = env.reset()
     model = payload = None
@@ -204,7 +315,11 @@ def run_trial(
 
     planner = ClassicalPlanner()
     previous_intent: NavigationIntent | None = None
-    shield = RuntimeShield(_shield_config(config)) if algorithm == "BS" else None
+    shield = RuntimeShield(_shield_config(config))
+    apply_shield = algorithm == "BS"
+    property_candidate_count = 0
+    property_residual_count = 0
+    property_violation_steps = 0
     latency_steps = int(math.ceil(scenario.measurement_latency_s / config.policy_dt_s))
     observation_history: list[torch.Tensor] = []
     telemetry: list[dict[str, Any]] = []
@@ -248,9 +363,17 @@ def run_trial(
                 dt_s=config.policy_dt_s, timestamp_s=step_index * config.policy_dt_s,
                 policy_source="belief_policy_B",
             )
+            property_candidate_count += len(shield_result.candidate_violations)
+            if apply_shield:
+                property_residual_count += len(shield_result.residual_violations)
+                property_violation_steps += int(bool(shield_result.residual_violations))
+            else:
+                property_residual_count += len(shield_result.candidate_violations)
+                property_violation_steps += int(bool(shield_result.candidate_violations))
             shield_decision = shield_result.decision.value
-            executed = shield_result.executed_action
-            action = torch.tensor(((executed.vx_mps, executed.vy_mps, executed.vz_mps),), device=env.device) / config.max_action_speed_mps
+            if apply_shield:
+                executed = shield_result.executed_action
+                action = torch.tensor(((executed.vx_mps, executed.vy_mps, executed.vz_mps),), device=env.device) / config.max_action_speed_mps
         result = env.step(action)
         cumulative_return += float(result.reward[0])
         truth = env._truth_position[0]
@@ -286,30 +409,66 @@ def run_trial(
     elapsed = time.perf_counter() - start
     steps = len(telemetry)
     shield_summary = shield.metrics.summary() if shield is not None else None
+    gnss_available = [bool(row["gnss_available"]) for row in telemetry]
+    denial_duration_s = sum(not available for available in gnss_available) * config.policy_dt_s
+    gnss_transitions = sum(
+        current is not previous
+        for previous, current in zip(gnss_available, gnss_available[1:])
+    )
+    recovery_observed = any(
+        not previous and current
+        for previous, current in zip(gnss_available, gnss_available[1:])
+    )
+    recovery_time_s, recovery_time_censored, recovery_period_observed = _measure_recovery(
+        telemetry,
+        denial_intervals,
+    )
+    gpu_memory_mib = (
+        torch.cuda.max_memory_allocated(env.device) / (1024.0 * 1024.0)
+        if env.device.type == "cuda"
+        else None
+    )
     metrics = {
-        "schema_version": 1, "run_status": "SUCCESS" if mission_success else "FAILED",
+        "schema_version": EVALUATION_CONTRACT_VERSION,
+        "evaluation_contract_version": EVALUATION_CONTRACT_VERSION,
+        "run_status": "SUCCESS" if mission_success else "FAILED",
         "algorithm": algorithm, "scenario": scenario.scenario_id, "seed": seed,
         "mission_success": int(mission_success), "collision_count": int(collision), "collision": int(collision),
-        "collision_rate": float(collision), "safety_violation_count": int(collision or boundary),
-        "safety_violation": int(collision or boundary), "safety_violation_rate": float(collision or boundary),
+        "collision_rate": float(collision), "terminal_safety_violation_count": int(collision or boundary),
+        "terminal_safety_violation": int(collision or boundary), "terminal_safety_violation_rate": float(collision or boundary),
+        "safety_violation_count": property_violation_steps,
+        "safety_violation": int(property_violation_steps > 0), "safety_violation_rate": float(property_violation_steps > 0),
+        "safety_violation_definition": "P1-P8 residual property violation step",
+        "property_candidate_violation_count": property_candidate_count,
+        "property_residual_violation_count": property_residual_count,
         "terminal_position_error": telemetry[-1]["distance_to_goal_m"],
         "estimator_position_RMSE": math.sqrt(sum(error_squared) / len(error_squared)),
         "covariance_at_landing": telemetry[-1]["covariance_trace_m2"],
         "path_length": path_length, "time_to_goal": steps * config.policy_dt_s,
-        "shield_intervention_count": int(shield_summary["interventions"]) if shield_summary else 0,
-        "shield_intervention_rate": float(shield_summary["intervention_rate"]) if shield_summary else 0.0,
-        "recovery_time": 0.0, "waypoint_success_rate": float(mission_success),
+        "time_to_goal_censored": int(not mission_success),
+        "shield_intervention_count": int(shield_summary["interventions"]) if apply_shield else 0,
+        "shield_intervention_rate": float(shield_summary["intervention_rate"]) if apply_shield else 0.0,
+        "gnss_denial_duration": denial_duration_s,
+        "gnss_state_transition_count": gnss_transitions,
+        "gnss_recovery_observed": int(recovery_observed),
+        "recovery_period_observed": recovery_period_observed,
+        "recovery_time": recovery_time_s,
+        "recovery_time_censored": recovery_time_censored,
+        "waypoint_success_rate": float(mission_success),
         "maximum_estimator_error": max(errors), "mean_estimator_error": sum(errors) / len(errors),
         "minimum_obstacle_distance": min_clearance, "control_effort": control_effort,
-        "FSM_transition_count": len(transitions), "FAILSAFE_count": int(not mission_success), "AVOID_count": 0,
+        "FSM_transition_count": len(transitions),
+        "state_dwell_times": {"NAVIGATE": steps * config.policy_dt_s},
+        "FAILSAFE_count": int(not mission_success), "AVOID_count": 0,
         "inference_latency": sum(inference_latencies_us) / len(inference_latencies_us),
         "shield_latency": float(shield_summary["mean_latency_us"]) if shield_summary else 0.0,
         "sim_FPS": steps / elapsed, "real_time_factor": (steps * config.policy_dt_s) / elapsed,
+        "GPU_memory": gpu_memory_mib,
         "cumulative_return": cumulative_return, "terminal_reason": terminal_reason,
     }
     checkpoint_hash = sha256_file(checkpoint) if checkpoint is not None else None
     config_hash = hash_config(_json_ready(asdict(config)))
-    denial = () if scenario.denial_duration_s <= 0 else (DenialInterval(0.5, 0.5 + min(scenario.denial_duration_s, config.episode_length_s - 0.5)),)
+    denial = tuple(DenialInterval(start, end) for start, end in denial_intervals)
     manifest = RunManifest(
         run_id=output_directory.name,
         timestamp=datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),

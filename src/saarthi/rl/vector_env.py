@@ -13,6 +13,7 @@ import torch
 
 from .config import RlEnvironmentConfig
 from .torch_controller import TorchControlGains, compute_geometric_wrench
+from .ekf import predict_update
 
 
 def curriculum_difficulty(level: int, max_level: int) -> float:
@@ -78,15 +79,44 @@ class VectorizedNavigationCore:
     not perturb another environment. Truth only feeds sensor products, force
     integration and evaluator-labelled diagnostics.
     """
-    def __init__(self, config: RlEnvironmentConfig, *, device: str | torch.device = "cpu") -> None:
+    def __init__(
+        self,
+        config: RlEnvironmentConfig,
+        *,
+        device: str | torch.device = "cpu",
+        gnss_denial_intervals_s: tuple[tuple[float, float], ...] | None = None,
+    ) -> None:
         if type(config) is not RlEnvironmentConfig: raise TypeError("config must be RlEnvironmentConfig")
         self.config, self.device, self.num_envs = config, torch.device(device), config.num_envs
+        if gnss_denial_intervals_s is not None:
+            if type(gnss_denial_intervals_s) is not tuple:
+                raise ValueError("GNSS denial intervals must be a tuple")
+            previous_end = -math.inf
+            for interval in gnss_denial_intervals_s:
+                if (
+                    type(interval) is not tuple
+                    or len(interval) != 2
+                    or any(type(value) not in (int, float) or type(value) is bool for value in interval)
+                ):
+                    raise ValueError("GNSS denial intervals must contain numeric pairs")
+                start, end = (float(value) for value in interval)
+                if (
+                    not math.isfinite(start)
+                    or not math.isfinite(end)
+                    or start < 0.0
+                    or start >= end
+                    or end > config.episode_length_s
+                    or start < previous_end
+                ):
+                    raise ValueError("GNSS denial intervals must be finite, ordered, and disjoint")
+                previous_end = end
+        self.gnss_denial_intervals_s = gnss_denial_intervals_s
         self.layout, self.curriculum_level = ObservationLayout.for_mode(config.observation_mode), 0
         n, d = config.num_envs, self.device
         self._env_ids = torch.arange(n, dtype=torch.long, device=d); self._episode = torch.full((n,), -1, dtype=torch.long, device=d); self._step = torch.zeros(n, dtype=torch.long, device=d)
         self._truth_position = torch.zeros(n, 3, device=d); self._truth_velocity = torch.zeros(n, 3, device=d); self._truth_quaternion = torch.zeros(n, 4, device=d); self._truth_quaternion[:, 0] = 1.0; self._truth_angular_velocity = torch.zeros(n, 3, device=d)
         self._goal_position = torch.zeros(n, 3, device=d); self._truth_obstacle = torch.zeros(n, 3, device=d); self._texture_center = torch.zeros(n, 2, device=d); self._texture_radius = torch.ones(n, device=d); self._wind_base_force = torch.zeros(n, 3, device=d); self._gnss_start_s = torch.zeros(n, device=d); self._gnss_end_s = torch.zeros(n, device=d); self._time_s = torch.zeros(n, device=d)
-        self._estimate_position = torch.zeros(n, 3, device=d); self._estimate_velocity = torch.zeros(n, 3, device=d); self._belief_variance = torch.full((n, 3), .04, device=d); self._previous_distance = torch.zeros(n, device=d); self._last_action = torch.zeros(n, 3, device=d); self._last_wind_force = torch.zeros(n, 3, device=d)
+        self._estimate_position = torch.zeros(n, 3, device=d); self._estimate_velocity = torch.zeros(n, 3, device=d); self._belief_variance = torch.full((n, 3), .04, device=d); self._belief_velocity_variance = torch.full((n, 3), .04, device=d); self._previous_distance = torch.zeros(n, device=d); self._last_action = torch.zeros(n, 3, device=d); self._last_wind_force = torch.zeros(n, 3, device=d)
         self._gnss_available = torch.ones(n, device=d); self._flow_quality = torch.ones(n, device=d); self._flow_measurement = torch.zeros(n, 2, device=d); self._range_measurement = torch.zeros(n, device=d); self._previous_range_measurement = torch.zeros(n, device=d); self._gyro_measurement = torch.zeros(n, 3, device=d); self._obstacle_relative_measurement = torch.zeros(n, 3, device=d); self._obstacle_clearance_measurement = torch.zeros(n, device=d)
         self.reset()
 
@@ -133,13 +163,25 @@ class VectorizedNavigationCore:
         interval = self.config.gnss_denial_min_s + (self.config.gnss_denial_max_s - self.config.gnss_denial_min_s) * self._uniform(ids, 10).squeeze(-1); starts = .5 + (self.config.episode_length_s - interval - .5) * self._uniform(ids, 11).squeeze(-1); active = self._uniform(ids, 12).squeeze(-1) < self.config.gnss_denial_probability * difficulty
         self._gnss_start_s[ids] = torch.where(active, starts, torch.full_like(starts, self.config.episode_length_s + 1)); self._gnss_end_s[ids] = self._gnss_start_s[ids] + interval
         self._truth_velocity[ids] = 0; self._truth_angular_velocity[ids] = 0; self._truth_quaternion[ids] = torch.tensor((1., 0., 0., 0.), device=self.device); self._time_s[ids] = 0
-        self._estimate_position[ids] = self._truth_position[ids] + self._normal(ids, 13, 3) * self.config.position_noise_std_m; self._estimate_velocity[ids] = 0; self._belief_variance[ids] = .04; self._last_action[ids] = 0; self._last_wind_force[ids] = 0; self._previous_distance[ids] = torch.linalg.vector_norm(self._goal_position[ids] - self._truth_position[ids], dim=-1)
+        self._estimate_position[ids] = self._truth_position[ids] + self._normal(ids, 13, 3) * self.config.position_noise_std_m; self._estimate_velocity[ids] = 0; self._belief_variance[ids] = self.config.position_noise_std_m ** 2; self._belief_velocity_variance[ids] = self.config.velocity_noise_std_mps ** 2; self._last_action[ids] = 0; self._last_wind_force[ids] = 0; self._previous_distance[ids] = torch.linalg.vector_norm(self._goal_position[ids] - self._truth_position[ids], dim=-1)
         self._acquire_sensors(ids)
         self._previous_range_measurement[ids] = self._range_measurement[ids]
         return self._observation()
 
     def _acquire_sensors(self, ids: torch.Tensor) -> None:
-        self._gnss_available[ids] = (~((self._time_s[ids] >= self._gnss_start_s[ids]) & (self._time_s[ids] < self._gnss_end_s[ids]))).float()
+        if self.gnss_denial_intervals_s is None:
+            denied = (
+                (self._time_s[ids] >= self._gnss_start_s[ids])
+                & (self._time_s[ids] < self._gnss_end_s[ids])
+            )
+        else:
+            denied = torch.zeros(ids.numel(), dtype=torch.bool, device=self.device)
+            for start_s, end_s in self.gnss_denial_intervals_s:
+                denied |= (
+                    (self._time_s[ids] >= start_s)
+                    & (self._time_s[ids] < end_s)
+                )
+        self._gnss_available[ids] = (~denied).float()
         textured = torch.linalg.vector_norm(self._truth_position[ids, :2] - self._texture_center[ids], dim=-1) <= self._texture_radius[ids]
         difficulty = curriculum_difficulty(self.curriculum_level, self.config.max_curriculum_level)
         dropout = self._uniform(ids, 20).squeeze(-1) < self.config.flow_dropout_probability * difficulty
@@ -167,7 +209,7 @@ class VectorizedNavigationCore:
         phase = 2 * math.pi * self._time_s / self.config.gust_period_s; wind = self._wind_base_force + torch.stack((.35 * self.config.wind_force_n * torch.sin(phase), .25 * self.config.wind_force_n * torch.cos(phase), torch.zeros_like(phase)), -1)
         # Point-mass force integration, never a wind coordinate edit.
         acceleration = (thrust[:, None] * direction + wind) / self.config.mass_kg - torch.tensor((0., 0., self.config.gravity_mps2), device=self.device); dt = self.config.policy_dt_s
-        self._truth_velocity = (self._truth_velocity + acceleration * dt).clamp(-4, 4); self._truth_position += self._truth_velocity * dt; self._truth_angular_velocity = (self._truth_angular_velocity + moment * (dt / .00002)).clamp(-20, 20); self._time_s += dt; self._step += 1; self._acquire_sensors(self._env_ids)
+        self._truth_velocity = ((self._truth_velocity + acceleration * dt) * 0.94).clamp(-4, 4); self._truth_position += self._truth_velocity * dt; self._truth_angular_velocity = (self._truth_angular_velocity + moment * (dt / .00002)).clamp(-20, 20); self._time_s += dt; self._step += 1; self._acquire_sensors(self._env_ids)
         range_velocity = ((self._range_measurement - self._previous_range_measurement) / dt).clamp(-3, 3)
         denied_velocity = torch.cat((self._flow_measurement, range_velocity[:, None]), -1)
         predicted = self._estimate_position + denied_velocity * dt
@@ -176,8 +218,21 @@ class VectorizedNavigationCore:
         available = self._gnss_available[:, None].bool()
         self._estimate_position = torch.where(available, .85 * gnss_measurement + .15 * predicted, predicted)
         self._estimate_position[:, 2] = torch.where(self._gnss_available.bool(), self._estimate_position[:, 2], .7 * self._estimate_position[:, 2] + .3 * self._range_measurement)
-        self._estimate_velocity = torch.where(available, gnss_velocity, denied_velocity)
-        self._previous_range_measurement = self._range_measurement.clone(); self._belief_variance = (self._belief_variance + .012 * dt * (1 + self.curriculum_level) - (.018 * self._gnss_available + .015 * self._flow_quality)[:, None] * dt).clamp(.0025, 9)
+        state = torch.cat((self._estimate_position, self._estimate_velocity), dim=-1)
+        variance = torch.cat((self._belief_variance, self._belief_velocity_variance), dim=-1)
+        state, variance = predict_update(
+            state, variance, gnss_position=gnss_measurement, gnss_velocity=gnss_velocity,
+            flow_velocity=self._flow_measurement, range_altitude=self._range_measurement,
+            range_velocity=range_velocity,
+            gnss_available=self._gnss_available, flow_quality=self._flow_quality,
+            range_valid=torch.ones_like(self._gnss_available, dtype=torch.bool), dt=dt,
+            position_noise_std_m=self.config.position_noise_std_m,
+            velocity_noise_std_mps=self.config.velocity_noise_std_mps,
+            range_noise_std_m=self.config.range_noise_std_m,
+        )
+        self._estimate_position, self._estimate_velocity = state[:, :3], state[:, 3:]
+        self._belief_variance, self._belief_velocity_variance = variance[:, :3], variance[:, 3:]
+        self._previous_range_measurement = self._range_measurement.clone()
         distance = torch.linalg.vector_norm(self._goal_position - self._truth_position, dim=-1); clearance = torch.linalg.vector_norm(self._truth_position - self._truth_obstacle, dim=-1) - self.config.obstacle_radius_m - self.config.drone_radius_m; collision = clearance <= self.config.collision_margin_m; goal = distance <= self.config.goal_tolerance_m; out = (self._truth_position[:, 2] < .08) | (self._truth_position[:, 2] > 2.5) | (torch.linalg.vector_norm(self._truth_position[:, :2], dim=-1) > self.config.env_spacing_m * .45)
         terms = {"progress": self.config.reward_progress * (self._previous_distance - distance), "goal": self.config.reward_goal * goal.float(), "collision": self.config.reward_collision * collision.float(), "boundary": self.config.reward_collision * out.float(), "safety": self.config.reward_safety * torch.relu(self.config.safety_clearance_m - clearance), "control": self.config.reward_control * action.square().mean(-1), "time": torch.full_like(distance, self.config.reward_time), "uncertainty": self.config.reward_uncertainty * self._belief_variance.sum(-1) * dt}
         self._previous_distance = distance; self._last_action = action; self._last_wind_force = wind

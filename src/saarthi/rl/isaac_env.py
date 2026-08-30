@@ -24,6 +24,7 @@ from isaaclab.utils.configclass import configclass
 from .config import RlEnvironmentConfig
 from .frames import quaternion_xyzw_to_wxyz
 from .torch_controller import TorchControlGains, compute_geometric_wrench
+from .ekf import predict_update
 from .vector_env import ObservationLayout, curriculum_difficulty, curriculum_goal_separation_rad
 
 
@@ -218,7 +219,8 @@ class LightweightNavigationEnv(DirectRLEnv):
         self._sensed_clearance = torch.full((n,), 5.0, device=device)
         self._estimate_position = torch.zeros(n, 3, device=device)
         self._estimate_velocity = torch.zeros(n, 3, device=device)
-        self._belief_variance = torch.full((n, 3), 0.04, device=device)
+        self._belief_variance = torch.full((n, 3), self.cfg.position_noise_std_m ** 2, device=device)
+        self._belief_velocity_variance = torch.full((n, 3), self.cfg.velocity_noise_std_mps ** 2, device=device)
         self._previous_distance = torch.zeros(n, device=device)
         self._observation_valid = torch.zeros(n, dtype=torch.bool, device=device)
         self._cached_observation = torch.zeros(n, cfg.observation_space, device=device)
@@ -338,21 +340,23 @@ class LightweightNavigationEnv(DirectRLEnv):
         dt = self.step_dt
         range_velocity = ((self._range_measurement[ids] - self._previous_range[ids]) / dt).clamp(-3, 3)
         denied_velocity = torch.cat((self._flow_measurement[ids], range_velocity[:, None]), dim=-1)
-        predicted_position = self._estimate_position[ids] + denied_velocity * dt
         gnss_position = position + self._normal(ids, 30, 3) * self.cfg.position_noise_std_m
         gnss_velocity = velocity + self._normal(ids, 31, 3) * self.cfg.velocity_noise_std_mps
-        self._estimate_position[ids] = torch.where(
-            available[:, None], 0.85 * gnss_position + 0.15 * predicted_position, predicted_position
+        state = torch.cat((self._estimate_position[ids], self._estimate_velocity[ids]), dim=-1)
+        variance = torch.cat((self._belief_variance[ids], self._belief_velocity_variance[ids]), dim=-1)
+        state, variance = predict_update(
+            state, variance, gnss_position=gnss_position, gnss_velocity=gnss_velocity,
+            flow_velocity=self._flow_measurement[ids], range_altitude=self._range_measurement[ids],
+            range_velocity=range_velocity,
+            gnss_available=self._gnss_available[ids], flow_quality=self._flow_quality[ids],
+            range_valid=torch.ones_like(self._gnss_available[ids], dtype=torch.bool), dt=dt,
+            position_noise_std_m=self.cfg.position_noise_std_m,
+            velocity_noise_std_mps=self.cfg.velocity_noise_std_mps,
+            range_noise_std_m=self.cfg.range_noise_std_m,
         )
-        denied_altitude = 0.7 * self._estimate_position[ids, 2] + 0.3 * self._range_measurement[ids]
-        self._estimate_position[ids, 2] = torch.where(available, self._estimate_position[ids, 2], denied_altitude)
-        self._estimate_velocity[ids] = torch.where(available[:, None], gnss_velocity, denied_velocity)
+        self._estimate_position[ids], self._estimate_velocity[ids] = state[:, :3], state[:, 3:]
         self._previous_range[ids] = self._range_measurement[ids]
-        self._belief_variance[ids] = (
-            self._belief_variance[ids]
-            + 0.012 * dt * (1 + self.cfg.curriculum_level)
-            - (0.018 * self._gnss_available[ids] + 0.015 * self._flow_quality[ids])[:, None] * dt
-        ).clamp(0.0025, 9)
+        self._belief_variance[ids], self._belief_velocity_variance[ids] = variance[:, :3], variance[:, 3:]
 
         estimated_position_local = self._estimate_position[ids] - self.scene.env_origins[ids]
         values = torch.cat(
@@ -548,7 +552,8 @@ class LightweightNavigationEnv(DirectRLEnv):
         initial_position_noise = self._normal(env_ids, 53, 3) * self.cfg.position_noise_std_m
         self._estimate_position[env_ids] = start_position + initial_position_noise
         self._estimate_velocity[env_ids] = 0
-        self._belief_variance[env_ids] = 0.04
+        self._belief_variance[env_ids] = self.cfg.position_noise_std_m ** 2
+        self._belief_velocity_variance[env_ids] = self.cfg.velocity_noise_std_mps ** 2
         initial_range = (
             start_position[:, 2] + self._normal(env_ids, 22).squeeze(-1) * self.cfg.range_noise_std_m
         ).clamp(0, 5)

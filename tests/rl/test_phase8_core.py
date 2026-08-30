@@ -11,6 +11,7 @@ import torch
 from saarthi.control import GeometricPositionController
 from saarthi.rl import ObservationLayout, RlEnvironmentConfig, TorchControlGains, VectorizedNavigationCore, compute_geometric_wrench, load_rl_environment_config, quaternion_xyzw_to_wxyz
 from saarthi.rl.vector_env import curriculum_difficulty, curriculum_goal_separation_rad
+from saarthi.rl.ekf import predict_update
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +136,43 @@ def test_denial_uses_estimate_texture_changes_flow_and_obstacle_is_noisy() -> No
     assert torch.all(good >= env._flow_quality) and torch.all(env._flow_quality == 0)
     exact = torch.linalg.vector_norm(env._truth_position - env._truth_obstacle, dim=-1) - env.config.obstacle_radius_m - env.config.drone_radius_m
     assert not torch.equal(env._obstacle_clearance_measurement, exact)
+
+
+def test_belief_covariance_is_predict_update_derived() -> None:
+    state = torch.zeros(2, 6)
+    variance = torch.full((2, 6), 0.04)
+    _, predicted = predict_update(
+        state, variance,
+        gnss_position=torch.zeros(2, 3), gnss_velocity=torch.zeros(2, 3),
+        flow_velocity=torch.zeros(2, 2), range_altitude=torch.zeros(2),
+        gnss_available=torch.zeros(2), flow_quality=torch.zeros(2),
+        range_valid=torch.zeros(2, dtype=torch.bool), dt=0.1,
+        position_noise_std_m=0.025, velocity_noise_std_mps=0.035,
+        range_noise_std_m=0.02,
+    )
+    assert torch.all(predicted[:, :3] > variance[:, :3])
+
+
+def test_explicit_denial_intervals_are_exact_and_intermit() -> None:
+    env = VectorizedNavigationCore(
+        _cfg(),
+        gnss_denial_intervals_s=((0.5, 1.0), (1.5, 2.0)),
+    )
+    for timestamp_s, expected_available in (
+        (0.49, 1.0), (0.50, 0.0), (1.00, 1.0),
+        (1.50, 0.0), (2.00, 1.0),
+    ):
+        env._time_s[:] = timestamp_s
+        env._acquire_sensors(env._env_ids)
+        assert torch.equal(
+            env._gnss_available,
+            torch.full_like(env._gnss_available, expected_available),
+        )
+    with pytest.raises(ValueError, match="ordered"):
+        VectorizedNavigationCore(
+            _cfg(),
+            gnss_denial_intervals_s=((0.5, 1.5), (1.0, 2.0)),
+        )
 
 
 def test_action_has_horizontal_force_response_reward_audit_and_no_truth_policy_leak() -> None:

@@ -15,6 +15,24 @@ from saarthi.sensors import GnssState
 from saarthi.shield import EstimatorHealth, FlightMode, Geofence, NavigationIntent, RuntimeShield, ShieldConfig, ShieldContext
 
 
+def validate_information_evidence_selection(
+    evidence_tier: str,
+    *,
+    algorithms: tuple[str, ...],
+    seeds: tuple[int, ...],
+) -> None:
+    """Enforce the paired final-evidence label for the route experiment."""
+
+    if evidence_tier not in {"smoke", "development", "final"}:
+        raise ValueError("evidence tier must be smoke, development, or final")
+    if evidence_tier != "final":
+        return
+    if algorithms != ("C", "P", "B", "BS"):
+        raise ValueError("final information evidence requires C P B BS")
+    if len(seeds) < 30 or len(set(seeds)) != len(seeds):
+        raise ValueError("final information evidence requires at least 30 unique paired seeds")
+
+
 @dataclass(frozen=True, slots=True)
 class RouteResult:
     route_choice: str

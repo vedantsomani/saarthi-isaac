@@ -11,8 +11,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from saarthi.experiments import aggregate_results, build_manifest, run_trial, scenario_registry
-from saarthi.reproducibility import sha256_file
+from saarthi.experiments import (
+    aggregate_results,
+    build_manifest,
+    run_trial,
+    scenario_registry,
+    validate_evidence_selection,
+)
+from saarthi.reproducibility import hash_config, sha256_file
 from saarthi.rl import load_rl_environment_config
 
 
@@ -25,6 +31,11 @@ def main() -> None:
     parser.add_argument("--point-checkpoint", type=Path, default=ROOT / "checkpoints" / "rl" / "point_seed29_215e7af" / "policy.pt")
     parser.add_argument("--belief-checkpoint", type=Path, default=ROOT / "checkpoints" / "rl" / "belief_seed29_19aae7d" / "policy.pt")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument(
+        "--evidence-tier",
+        choices=("smoke", "development", "final"),
+        default="development",
+    )
     args = parser.parse_args()
     if args.output.exists():
         raise RuntimeError(f"immutable output directory already exists: {args.output}")
@@ -37,6 +48,12 @@ def main() -> None:
     if unknown:
         raise ValueError(f"unknown scenarios: {sorted(unknown)}")
     scenarios = tuple(registry[value] for value in args.scenarios)
+    validate_evidence_selection(
+        args.evidence_tier,
+        algorithms=tuple(args.algorithms),
+        scenario_ids=tuple(args.scenarios),
+        seeds=tuple(args.seeds),
+    )
     args.output.mkdir(parents=True)
     batch = build_manifest(
         seeds=args.seeds, algorithms=args.algorithms, scenarios=scenarios,
@@ -45,7 +62,21 @@ def main() -> None:
             for algorithm in args.algorithms
         },
     )
-    batch["git_commit"] = commit
+    batch.pop("manifest_sha256")
+    batch.update({
+        "schema_version": 3,
+        "git_commit": commit,
+        "git_dirty": False,
+        "evidence_tier": args.evidence_tier,
+        "evaluation_contract_version": 2,
+        "expected_trial_count": len(args.seeds) * len(args.algorithms) * len(scenarios),
+        "source_hashes": {
+            "runner": sha256_file(ROOT / "src" / "saarthi" / "experiments" / "runner.py"),
+            "vector_core": sha256_file(ROOT / "src" / "saarthi" / "rl" / "vector_env.py"),
+            "environment_config": sha256_file(ROOT / "configs" / "rl" / "lightweight_env.yaml"),
+        },
+    })
+    batch["manifest_sha256"] = hash_config(batch)
     (args.output / "batch_manifest.json").write_text(json.dumps(batch, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     base = load_rl_environment_config(ROOT / "configs" / "rl" / "lightweight_env.yaml")
     rows = []
@@ -66,6 +97,13 @@ def main() -> None:
     fields = sorted({field for row in rows for field in row})
     with (args.output / "runs.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields); writer.writeheader(); writer.writerows(rows)
+    batch["artifact_hashes"] = {
+        path.relative_to(args.output).as_posix(): sha256_file(path)
+        for path in sorted(args.output.glob("*/**"))
+        if path.is_file() and path.name != "batch_manifest.json"
+    }
+    batch["manifest_sha256"] = hash_config({key: value for key, value in batch.items() if key != "manifest_sha256"})
+    (args.output / "batch_manifest.json").write_text(json.dumps(batch, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"runs": len(rows), "groups": len(aggregate), "output": str(args.output)}, sort_keys=True))
 
 

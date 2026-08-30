@@ -179,8 +179,30 @@ only typed sensor evidence and current `FlightState`. Simulator anomaly truth is
 isolated in a post-detection evaluator that performs one-to-one matching, produces
 clearly labeled evaluation metrics, and geotags estimated/truth positions through
 the Bennett WGS84 transform. Final JSON/CSV reports retain confidence, evidence
-references, source, timestamp, mission state, and geotag error. Physical inspection
-flight and live UI evidence binding remain Phase 20 integration work.
+references, source, timestamp, mission state, and geotag error.
+
+### Professor-demo integration
+
+Phase 20 composes the verified layers in a separate single-drone runner. The official
+Crazyflie articulation is driven only by the geometric controller's body thrust and
+moment, with world-frame weather drag rotated into the measured body frame before the
+combined wrench reaches PhysX. Simulator truth terminates at sensor generation,
+evaluation, collision/safety metrics, and visualization; the classical planner sees
+the translational belief and measurement-derived navigation observation.
+
+The visible `omni.ui` dashboard and `carb.input` keyboard adapter only enqueue typed
+commands into the same `FlightCommandAPI`. Deterministic acceptance locks external
+controls; `--operator` enables both UI and keyboard without duplicating state logic.
+The orchestration preserves every FSM state/event name and physically executes the
+inspection route, denial/recovery, weather/gust, controlled unsafe proposal, shield
+containment, RTL, and landing. `DemoAudit` derives success from observed modes, FSM
+states, sensor/belief changes, applied force, intervention records, findings, route,
+collisions, and safety metrics rather than from the story schedule.
+
+The Bennett scene is an explicitly labeled OSM-boundary/approximate-mass fallback
+with lightweight presentation props; it is not a surveyed campus model. Inspection
+evidence is deterministic and typed, not open-world visual perception. Detailed
+integration evidence and limitations are in `PROFESSOR_DEMO.md`.
 
 ## Runtime sequence
 
