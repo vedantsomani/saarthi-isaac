@@ -909,15 +909,20 @@ main_returned = False
 try:
     exit_code = main()
     main_returned = True
-finally:
-    simulation_app.close()
-if main_returned:
+    # Isaac Sim's default fast-shutdown path calls os._exit() from
+    # simulation_app.close(), so a receipt written after close is unreachable.
+    # Persist it only after main() has produced its complete summary/manifest;
+    # exceptions before this point still produce no receipt.
     launch_token = os.environ.get("PRAHARI_LAUNCH_TOKEN")
     if launch_token is not None:
         if not launch_token.isdigit() or len(launch_token) > 24:
             raise RuntimeError("invalid PRAHARI_LAUNCH_TOKEN")
-        _atomic_json(
-            ROOT / "logs" / "professor_demo" / f"_launcher_receipt_{launch_token}.json",
-            {"schema_version": 1, "exit_code": exit_code},
+        receipt_path = os.environ.get(
+            "PRAHARI_LAUNCH_RECEIPT",
+            str(ROOT / "logs" / "professor_demo" / f"_launcher_receipt_{launch_token}.json"),
         )
+        _atomic_json(Path(receipt_path), {"schema_version": 1, "exit_code": exit_code})
+finally:
+    # Preserve the mission/smoke return code through Kit's fast-shutdown path.
+    simulation_app.close(exit_code=exit_code)
 raise SystemExit(exit_code)
