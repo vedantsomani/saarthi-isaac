@@ -15,7 +15,7 @@ B=0.000, BS=0.000 mission success), while the shield reduces residual P1-P8
 violations (B=0.686, BS=0.076). PRAHARI v1.0 is **not yet a complete release**:
 the clean headless S16 mission passes, but the windowed visual gate crashed on
 the host's CUDA/PhysX shim and no superiority claim is supported.
-Phases 0–21 remain under audit; the preserved baseline and implemented modules
+Phases 0–21 have completed their evidence audit; the preserved baseline and implemented modules
 are documented with their individual evidence boundaries,
 covering the preserved Saarthi baseline, automata/formal shield, measurement and
 belief stack, classical and learned navigation, matched experiments, Bennett/weather,
