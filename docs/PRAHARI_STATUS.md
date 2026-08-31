@@ -277,5 +277,5 @@ acceptance scope. Generated logs remain ignored by Git unless explicitly curated
 - **MEASUREMENTS:** Clean headless S16 run has all 12 acceptance booleans true, five route points, four findings, zero collisions, covariance growth 0.608894 m², estimator RMSE 0.217487 m, weather force 0.044256 N, one shield intervention, and final FSM state `COMPLETE`.
 - **FAILURES:** The clean windowed visual rerun crashed in the Isaac PhysX CUDA shim before writing a receipt; the professional visual/UI gate remains unproven. RL P/B/BS mission success remains negative.
 - **FIXES:** Added paper-ready outline, criterion-by-criterion evidence ledger, explicit claim audit, final-result README wording, and reproducibility blocker record.
-- **COMMIT:** Main checkout is clean at `40719ea`; final documentation/hash traversal and byte-identical publication follow-up are committed. The canonical matrix remains anchored to clean `2b56bff`.
+- **COMMIT:** Main checkout is clean after the final documentation/hash traversal and byte-identical publication follow-up. The canonical matrix remains anchored to clean `2b56bff`.
 - **REMAINING:** Keep PRAHARI v1.0 release status failed until the visualizer/CUDA blocker is resolved or explicitly accepted; do not overstate learned-policy autonomy.
