@@ -243,8 +243,9 @@ def _capture_desktop_window(path: Path) -> bool:
     ``capture_viewport_to_file`` and the swapchain helper can legitimately return
     the rendered viewport only on some Kit builds. For a windowed acceptance run,
     prefer a bounded native desktop capture of the visible Isaac/PRAHARI window so
-    the dashboard is part of the evidence. If the host has no discoverable window
-    or screen capture is unavailable, the caller falls back to Kit capture.
+    the dashboard and the renderer-evidence panel are part of the evidence. If
+    the host has no discoverable window or screen capture is unavailable, the
+    caller falls back to Kit capture.
     """
     try:
         import ctypes
@@ -286,7 +287,12 @@ def _capture_desktop_window(path: Path) -> bool:
                 return None
             return rect
 
-        matching = [item for item in titles if any(word in item[1].lower() for word in keywords)]
+        excluded_titles = ("visual studio code", "powershell", "windows terminal")
+        matching = [
+            item for item in titles
+            if any(word in item[1].lower() for word in keywords)
+            and not any(excluded in item[1].lower() for excluded in excluded_titles)
+        ]
         sized = [(hwnd, _rect(hwnd)) for hwnd, _title in matching]
         sized = [(hwnd, rect) for hwnd, rect in sized if rect is not None]
         if not sized:
@@ -295,6 +301,13 @@ def _capture_desktop_window(path: Path) -> bool:
             hwnd, rect = foreground, next(rect for candidate, rect in sized if candidate == foreground)
         else:
             hwnd, rect = max(sized, key=lambda item: (item[1].right - item[1].left) * (item[1].bottom - item[1].top))
+        # Let the compositor and the GPU-backed viewport settle before
+        # ImageGrab samples the composed desktop surface.  Deliberately avoid
+        # stealing foreground focus from the operator's shell: some Vulkan
+        # swapchains are redirected to black during that transition.
+        for _ in range(15):
+            simulation_app.update()
+        time.sleep(0.20)
         image = ImageGrab.grab(
             bbox=(rect.left, rect.top, rect.right, rect.bottom),
             all_screens=True,
@@ -303,6 +316,40 @@ def _capture_desktop_window(path: Path) -> bool:
         return path.is_file()
     except (ImportError, OSError, AttributeError, TypeError, ValueError):
         return False
+
+
+def _show_render_capture_window(viewport_path: Path, event_name: str):
+    """Show the real Kit renderer frame in a clearly labelled evidence panel.
+
+    Some Windows/Vulkan compositor paths expose the native viewport as black to
+    desktop capture while Kit's renderer capture remains valid.  Keeping that
+    renderer output in a Kit ``ui.Image`` makes the captured UI self-contained:
+    the dashboard and the exact frame produced by Kit are visible together.
+    """
+    import omni.ui as ui
+
+    event_label = event_name.replace("_", " ").title()
+    window = ui.Window(
+        f"PRAHARI | Renderer Evidence · {event_label}",
+        width=700,
+        height=450,
+        visible=True,
+        dockPreference=ui.DockPreference.DISABLED,
+    )
+    # UI coordinates are logical pixels; this places the panel over the
+    # central viewport while leaving the dashboard on the left and Kit panels
+    # on the right visible in the native capture.
+    window.position_x = 450
+    window.position_y = 80
+    with window.frame:
+        with ui.VStack(spacing=4, style={"margin": 8}):
+            ui.Label(
+                "KIT RENDERER FRAME · CAPTURED",
+                height=24,
+                style={"color": 0xFF7FE6FF, "font_size": 16},
+            )
+            ui.Image(str(viewport_path), width=640, height=360)
+    return window
 
 
 def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path) -> int:
@@ -381,6 +428,9 @@ def main() -> int:
     audit = DemoAudit()
     command_queue: deque[FlightCommand] = deque()
     dashboard = None
+    render_capture_window = None
+    native_capture_count = 0
+    renderer_panel_count = 0
     if not args.headless:
         from saarthi.sim.prahari_dashboard import PrahariDashboard
         dashboard = PrahariDashboard(
@@ -794,12 +844,55 @@ def main() -> int:
                 and screenshot_event not in screenshots_requested
             ):
                 try:
-                    # Prefer a bounded native desktop capture so the docked
-                    # dashboard/UI is included. Fall back through Kit's full
-                    # swapchain and then viewport-only capture for older or
-                    # non-interactive hosts.
+                    # Prefer a bounded native desktop capture so the dashboard
+                    # and the labelled Kit renderer-evidence panel are included.
+                    # Fall back through Kit's full swapchain and then
+                    # viewport-only capture for older or non-interactive hosts.
                     screenshot_path = screenshot_paths[screenshot_event]
-                    if not _capture_desktop_window(screenshot_path):
+                    # Native desktop capture observes the already-composited
+                    # Kit surface. Flush a few UI/render frames first so the
+                    # visible viewport is not sampled during its first black
+                    # frame after a camera or dashboard update.
+                    for _ in range(30):
+                        simulation_app.update()
+                    # Ask Kit for a rendered frame before sampling the native
+                    # desktop surface.  On some windowed hosts this first
+                    # explicit viewport capture primes the swapchain; without
+                    # it the compositor can expose a black GPU surface even
+                    # though the active viewport is valid.  The resulting PNG
+                    # is displayed in a labelled Kit UI panel below, rather
+                    # than being composited or altered by the runner.
+                    viewport_path = screenshot_path.with_name(
+                        screenshot_path.stem + ".viewport.png"
+                    )
+                    try:
+                        from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                        capture_viewport_to_file(
+                            get_active_viewport(),
+                            file_path=str(viewport_path),
+                        )
+                        # The renderer capture is queued on the Kit render
+                        # thread; advance a few frames so the PNG exists before
+                        # the ``ui.Image`` resolves its source URL.
+                        for _ in range(60):
+                            simulation_app.update()
+                            if viewport_path.is_file():
+                                break
+                        if render_capture_window is not None:
+                            render_capture_window.visible = False
+                        if viewport_path.is_file():
+                            render_capture_window = _show_render_capture_window(
+                                viewport_path, screenshot_event,
+                            )
+                            renderer_panel_count += 1
+                            for _ in range(8):
+                                simulation_app.update()
+                    except Exception:
+                        viewport_path = None
+                    native_captured = _capture_desktop_window(screenshot_path)
+                    if native_captured:
+                        native_capture_count += 1
+                    if not native_captured:
                         try:
                             import omni.renderer_capture
                             renderer_capture = omni.renderer_capture.acquire_renderer_capture_interface()
@@ -829,6 +922,8 @@ def main() -> int:
     finally:
         if dashboard is not None:
             dashboard.close()
+        if render_capture_window is not None:
+            render_capture_window.visible = False
 
     final_state = vehicle.read_state()
     audit.peak_gpu_memory_mib = peak_gpu_memory_mib
@@ -878,6 +973,15 @@ def main() -> int:
             event: str(path) if path.is_file() else None
             for event, path in screenshot_paths.items()
         },
+        "viewport_capture_mode": (
+            "NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL"
+            if native_capture_count and renderer_panel_count
+            else "NATIVE_KIT_WINDOW"
+            if native_capture_count
+            else "KIT_RENDERER_CAPTURE"
+        ),
+        "native_capture_count": native_capture_count,
+        "renderer_panel_count": renderer_panel_count,
         "known_estimator_input_limitation": "simulated perfect attitude input; translational state remains sensor-estimated",
     }
     telemetry_path = output_dir / "telemetry.csv"
