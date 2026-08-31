@@ -963,6 +963,22 @@ def main() -> int:
                 screenshot_event = "inspection_target"
             if fsm.state is FlightState.COMPLETE:
                 screenshot_event = "mission_complete"
+            # The terminal transition can occur between the 0.20 s dashboard
+            # refreshes. Push one final snapshot before capturing so the
+            # completion evidence itself reads FSM=COMPLETE rather than the
+            # preceding LAND state.
+            if screenshot_event == "mission_complete" and dashboard is not None:
+                dashboard.update(
+                    DashboardSnapshot(
+                        sim_time, fsm.state, control_api.mode, control_api.armed,
+                        state.position, target, latest_gnss_state,
+                        belief.covariance_trace_m2, belief.estimator_health,
+                        latest_flow_quality, weather.source, weather.wind_speed_mps,
+                        weather.gust_mps, latest_shield_decision, len(shield.interventions),
+                        len(inspection.navigation.reached), len(scenario.plan.route_enu_m),
+                        len(inspection.detections), latest_status,
+                    )
+                )
             if (
                 args.screenshot
                 and not args.headless
