@@ -726,11 +726,21 @@ def main() -> int:
                 and screenshot_event not in screenshots_requested
             ):
                 try:
-                    from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
-                    capture_viewport_to_file(
-                        get_active_viewport(),
-                        file_path=str(screenshot_paths[screenshot_event]),
-                    )
+                    # Capture the complete Kit swapchain so the recorded evidence
+                    # includes the PRAHARI dashboard/UI as well as the viewport.
+                    # Fall back to a viewport-only capture on older Kit builds.
+                    try:
+                        import omni.renderer_capture
+                        renderer_capture = omni.renderer_capture.acquire_renderer_capture_interface()
+                        renderer_capture.capture_next_frame_swapchain(
+                            str(screenshot_paths[screenshot_event])
+                        )
+                    except (ImportError, AttributeError):
+                        from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                        capture_viewport_to_file(
+                            get_active_viewport(),
+                            file_path=str(screenshot_paths[screenshot_event]),
+                        )
                     screenshots_requested.add(screenshot_event)
                 except Exception as error:
                     print(
