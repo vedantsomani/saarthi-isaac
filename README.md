@@ -12,10 +12,11 @@ matched S0-S13 trials, 8,402 cryptographically bound per-run artifacts, and a
 56-output publication bundle are retained under the ignored `logs` tree. The
 generated result is negative for learned-policy autonomy (C=0.812, P=0.002,
 B=0.000, BS=0.000 mission success), while the shield reduces residual P1-P8
-violations (B=0.686, BS=0.076). PRAHARI v1.0 is **not yet a complete release**:
-the clean headless S16 mission passes, but the windowed visual gate crashed on
-the host's CUDA/PhysX shim and no superiority claim is supported.
-Phases 0–21 have completed their evidence audit; the preserved baseline and implemented modules
+violations (B=0.686, BS=0.076). PRAHARI v1.0 is **verified within its documented
+simulation and hardware boundaries**: the clean headless and windowed S16 missions
+pass, and no superiority claim is supported. The remaining boundaries are explicit
+mock-HIL/no-MCU evidence and approximate (not surveyed) campus masses.
+Phases 0–22 have completed their evidence audit; the preserved baseline and implemented modules
 are documented with their individual evidence boundaries,
 covering the preserved Saarthi baseline, automata/formal shield, measurement and
 belief stack, classical and learned navigation, matched experiments, Bennett/weather,
@@ -87,7 +88,7 @@ Finalized headless acceptance runs 3, 4, and 5 all reached `COMPLETE` with:
 - roughly 161–180 simulation steps/s and 3.21–3.60× real time;
 - approximately 2,224 MiB GPU memory reported by `nvidia-smi` at summary time.
 
-A separately validated **windowed** run registered the Kit visualizer, completed the same mission, and shut down normally. It achieved about 25.4 simulation steps/s (0.51× real time) and used approximately 4,554 MiB GPU memory at summary capture.
+A separately validated **windowed** run registered the Kit visualizer, completed the same mission, and shut down normally. The final clean run (`phase22_clean_windowed_printwindow_final`, manifest commit `7a1e524`, `git_dirty=false`) reached `COMPLETE` at 161.22 s with 5/5 route points, four findings, zero collisions/safety violations, 0.608894 m² covariance growth, 0.217487 m estimator RMSE, 0.374231 m final error, 0.042560 N peak weather force, and one shield modification. It used 4,450 MiB peak VRAM and captured four dashboard-plus-renderer-panel frames using `NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL`.
 
 The first post-implementation run exposed an Isaac Lab 3.0 quaternion-order integration defect and correctly ended in `FAILSAFE`. The installed API declares `root_quat_w` as XYZW; the adapter now converts it to the controller's explicit WXYZ convention. The failed log was retained locally instead of hidden.
 
@@ -157,7 +158,9 @@ The final validated windowed mission loaded the labeled Bennett fallback, physic
 flew all five inspection points, demonstrated a 16 s GNSS denial, covariance and flow
 changes, replay weather force, one controlled P5 shield modification, autonomous RTL,
 landing, and `COMPLETE`. It produced four findings with zero collisions and zero
-safety violations while peaking at 4,485 MiB VRAM.
+safety violations while peaking at 4,450 MiB VRAM. The four PNGs are native Kit-window
+captures; each includes the dashboard and the real Kit renderer frame in the labeled
+evidence panel.
 
 Artifacts are written beneath an ignored per-run directory:
 

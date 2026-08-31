@@ -134,6 +134,10 @@ information run records 60 control and 120 algorithm trials and shares the matri
 commit/source hashes. S14 prevented the modeled finite-abstraction violation, S15
 measured precision 0.75 and recall 1.0, and the clean headless S16 Bennett
 integration run passed all recorded acceptance predicates with `git_dirty=false`.
+The companion clean windowed S16 run
+`phase22_clean_windowed_printwindow_final` also records `git_dirty=false`, all
+twelve predicates true, four native Kit-window captures, and four inspected
+dashboard-plus-renderer evidence panels at 4,450 MiB peak VRAM.
 
 `output_manifest.json` records hashes for all 56 generated outputs. Tables include
 median/std/min/max fields and Wilson intervals for binary rates. The historical

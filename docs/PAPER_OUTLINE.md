@@ -13,8 +13,9 @@ runtime shield. In the repaired final Kit-free matched matrix (C/P/B/BS, S0-S13,
 30 paired seeds), mission success was 0.812/0.002/0.000/0.000 and residual
 P1-P8 violation rate was 0.712/0.931/0.686/0.076. The shield reduced residual
 violations but did not rescue learned-policy mission completion. A finite
-abstraction counterexample was prevented, and a clean headless Bennett
-integration mission passed its stated predicates. These results support a
+abstraction counterexample was prevented, and clean headless and windowed Bennett
+integration missions passed their stated predicates; the windowed run also
+produced inspected dashboard-plus-renderer evidence. These results support a
 reproducible evaluation boundary, not a claim that belief or learning improves
 flight reliability.
 
@@ -92,10 +93,12 @@ record supports the former only; embedded monitor equivalence is host-side.
 
 ## Limitations
 
-State the eight limitations in `evaluation_report.json`: lightweight-core versus
-PhysX boundary, one checkpoint/training seed, single S16 mission, confounded S12,
-finite S14 abstraction, mock HIL, approximate Bennett masses, and the remaining
-windowed visual/UI blocker.
+State the documented limitations: lightweight-core versus PhysX boundary, one
+checkpoint/training seed, single S16 mission, confounded S12, finite S14
+abstraction, mock HIL, approximate Bennett masses, synthetic detector, and
+simulated-attitude assumptions. The windowed UI gate is verified on the host with
+four clean dashboard-plus-renderer captures; it is not physical-display or
+hardware evidence.
 
 ## Conclusion
 

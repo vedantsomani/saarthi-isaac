@@ -1,6 +1,6 @@
-# Phases 14–20 implementation status
+# Phases 14-20 implementation status
 
-Phases 14–20 now close the PRAHARI application/integration path while retaining
+Phases 14-20 close the PRAHARI application/integration path while retaining
 strict claim boundaries:
 
 - Bennett ENU/WGS84 transforms and an OSM-boundary fallback with approximate local
@@ -13,17 +13,18 @@ strict claim boundaries:
   not open-world perception.
 - HIL provides CRC-checked memory/UDP/optional-serial transport plus a mock FC; no
   connected H7 or physical serial evidence is claimed.
-- The complete fixed-size C11 P1–P8 monitor/shield matches Python over 10,000 host
+- The complete fixed-size C11 P1-P8 monitor/shield matches Python over 10,000 host
   steps; host DLL size/latency are not MCU resource or WCET measurements.
 - The Phase 20 single-drone Kit demo physically flies the five-point Bennett
   inspection story, demonstrates denial, uncertainty, flow, weather, shield
-  containment, return, landing, and `COMPLETE`; the clean headless rerun records
-  all predicates with `git_dirty=false`. The clean windowed retry is separately
-  blocked by the host PhysX CUDA shim before receipt.
+  containment, return, landing, and `COMPLETE`. Both the clean headless and clean
+  windowed manifests record all predicates with `git_dirty=false`.
 
-The historical windowed acceptance used 4,485 MiB peak GPU memory on the
-validated 8 GB laptop GPU and passed its mission predicates. The clean headless
-acceptance is the current reproducibility artifact. Exact commands, measurements,
-artifacts, and visualization limitations are in `PROFESSOR_DEMO.md` and
-`PRAHARI_STATUS.md`. Generated simulator logs, screenshots, reports, caches, and
-models remain ignored by Git.
+The final clean windowed run (`phase22_clean_windowed_printwindow_final`, commit
+`7a1e524`) used 4,450 MiB peak VRAM on the validated 8 GB laptop GPU and passed
+all mission predicates. It recorded four native Kit-window captures and four
+renderer-evidence panels; each PNG was inspected for dashboard, Kit UI, and real
+renderer content. The clean CUDA headless companion remains useful for unattended
+reproduction. Exact commands, measurements, artifacts, and limitations are in
+`PROFESSOR_DEMO.md` and `PRAHARI_STATUS.md`. Generated simulator logs, screenshots,
+reports, caches, and models remain ignored by Git.

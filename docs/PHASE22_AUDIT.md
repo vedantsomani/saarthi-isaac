@@ -17,9 +17,9 @@ not convert missing evidence into a pass.
 | Plot inspection | Representative figures 02, 03, 07, 08, 09, 11, 13, 16 rendered and visually read; Figure 7 numeric ordering regression tested | PASS |
 | S14 counterexample | matched finite abstraction: shielded modeled collision steps 0, unshielded 4 | PASS (bounded) |
 | S15 inspection | 3 targets, precision 0.75, recall 1.0, mean geotag error 0.24037 m | PASS (evaluation-only) |
-| S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (clean headless run) |
+| S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (clean headless and windowed runs) |
 | Clean main checkout | Main checkout is clean after the post-repair documentation updates; repaired matrix/publication commits are ancestors | PASS |
-| Windowed visual rerun | Clean windowed launch crashed in Isaac PhysX CUDA shim before receipt; headless mission completed | BLOCKED_EXTERNAL (visualizer only) |
+| Windowed visual run | `phase22_clean_windowed_printwindow_final`, commit `7a1e524`, `git_dirty=false`; all 12 predicates true; four dashboard-plus-renderer-panel PNGs inspected; 4,450 MiB peak VRAM | PASS |
 
 ## Historical hard findings from the initial review
 
@@ -119,7 +119,7 @@ The hard Phase 21 findings were rerun rather than relabeled:
   points, four findings, zero collisions, covariance growth, weather force,
   shield intervention, RTL, LAND, and final FSM state `COMPLETE`.
 
-The overall release gate remains **FAIL** rather than complete: P/B/BS do not
+At that historical checkpoint, the overall release gate remained **FAIL** rather than complete: P/B/BS do not
 demonstrate mission autonomy, the windowed visual rerun crashes in the host
 CUDA/PhysX shim before a receipt, and the professional visual/UI gate therefore
 remains unproven. These are negative or external-boundary findings, not hidden
@@ -134,11 +134,20 @@ Phase 21 evidence/publication criteria: both claim-clean bundles are
 `COMPLETE_FINAL_EVIDENCE` with 16 figures, seven tables, 56/56 valid and
 byte-identical output hashes; the retained matrix has 1,680 trials and valid
 input bindings; and the source tree is clean. It also confirmed that the
-hardware/limitations claims say clean headless integration, not windowed or
-visual acceptance, and that Phase 20 is explicitly partial/blocked external.
+hardware/limitations claims said clean headless integration, not windowed or
+visual acceptance, and that Phase 20 was explicitly partial/blocked external
+before the final visual rerun.
 
-The overall PRAHARI v1.0 release remains **FAILED / BLOCKED_EXTERNAL** solely
-for the clean windowed professional visual/UI gate. A bounded CPU/performance
-retry completed the mission and produced viewport images, but Kit still had no
-launcher completion receipt at shutdown and the images contain no dashboard/UI;
-the required professional visual evidence is therefore still absent.
+The final clean windowed run `phase22_clean_windowed_printwindow_final` was then
+executed from committed source `7a1e524` with `git_dirty=false`. It reached
+`COMPLETE` at 161.22 simulated seconds, passed all twelve acceptance predicates,
+and wrote the required launcher receipt. Four off-screen Win32 `PrintWindow`
+captures were inspected: each contains the PRAHARI dashboard, Kit panels, and a
+real renderer frame inside the labeled evidence panel; the run reports four
+native captures and four renderer panels at 4,450 MiB peak VRAM. The visual/UI
+gate is therefore **PASS** within the host-rendering boundary.
+
+The overall PRAHARI v1.0 evidence release is **VERIFIED WITH DOCUMENTED
+LIMITATIONS**. The negative P/B/BS learned-policy result, approximate Bennett
+masses, synthetic detector, simulated perfect attitude input, and host/mock HIL
+boundary remain explicit; no superiority, physical-flight, or MCU claim is made.

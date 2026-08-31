@@ -82,26 +82,23 @@ cannot masquerade as success merely because Kit returned zero.
 
 ## Measured acceptance
 
-The historical validated windowed run was
-`phase20_windowed_acceptance_final` on an RTX 5070 Laptop GPU. It reached
-`COMPLETE` after 155.28 simulated seconds with 5/5 route points, four findings,
-zero collisions, zero safety violations, and exactly one `MODIFY` intervention.
-The denial lasted 16.00 s, covariance grew by 0.02154 m², estimator RMSE was
-0.20131 m, final position error was 0.37425 m, path length was 151.347 m, and
-maximum physical weather force was 0.03526 N. Peak windowed VRAM was 4,485 MiB,
-below the 7,168 MiB target.
-
-The current clean headless run is `phase22_clean_headless`. It reached `COMPLETE`
+The final clean windowed run is
+`phase22_clean_windowed_printwindow_final` on the RTX 5070 Laptop GPU. Its
+manifest records commit `7a1e524` and `git_dirty=false`. It reached `COMPLETE`
 after 161.22 simulated seconds with 5/5 route points, four findings, zero
-collisions/safety violations, one `MODIFY` intervention, 0.608894 m² covariance
-growth, 0.217487 m estimator RMSE, 0.374231 m final position error, and 0.042560 N
-maximum physical weather force. Its manifest records `git_dirty=false`. The
-separate clean windowed retry `phase22_clean_acceptance` crashed in the host
-PhysX CUDA shim before writing a completion receipt and is not counted as a
-passing visual run. A bounded CPU/performance retry (`phase22_clean_acceptance_cpu`)
-completed the mission and wrote four viewport images, but Kit again terminated
-before the launcher receipt; those images are viewport-only and do not show the
-dashboard, so this also does not satisfy the professional visual/UI gate.
+collisions/safety violations, and exactly one `MODIFY` intervention. The denial
+lasted 16.00 s, covariance grew by 0.608894 m^2, estimator RMSE was 0.217487 m,
+final position error was 0.374231 m, path length was 167.942 m, and maximum
+physical weather force was 0.042560 N. Peak VRAM was 4,450 MiB, below the
+7,168 MiB target. The run recorded `native_capture_count=4`,
+`renderer_panel_count=4`, and `viewport_capture_mode=`
+`NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL`. Direct inspection confirmed all
+four PNGs contain the PRAHARI dashboard, Kit panels, and the real renderer frame
+inside the labeled `KIT RENDERER FRAME - CAPTURED` panel.
+
+The clean headless companion `phase22_clean_headless_postcommit_cuda_retry`
+records the same mission metrics and `git_dirty=false` without desktop capture;
+it is the reproducibility fallback when a GPU host is operated headlessly.
 
 ## Claim boundaries
 
@@ -115,8 +112,11 @@ dashboard, so this also does not satisfy the professional visual/UI gate.
   classes. It is not an open-world RGB/thermal perception model.
 - The translational estimator uses simulated perfect attitude as a declared input;
   position/velocity remain sensor-estimated.
-- Viewport captures exclude docked Kit UI. The live dashboard was constructed and
-  updated (`ui_created=true`), but desktop-level capture could not be collected
-  because the in-app native control bridge was unavailable on this host.
+- The deterministic visual run captures the Kit window off-screen with Win32
+  `PrintWindow(PW_RENDERFULLCONTENT)` and trims only DPI-generated outer black
+  padding. This is evidence of rendered simulator UI on this host, not a
+  physical display or native operator-control bridge. The live dashboard was
+  constructed and updated (`ui_created=true`); `--operator` remains the path for
+  real keyboard/button interaction.
 - Acceptance is empirical for this simulator/configuration. It is not a real-world,
   unknown-obstacle, or arbitrary-weather safety guarantee.

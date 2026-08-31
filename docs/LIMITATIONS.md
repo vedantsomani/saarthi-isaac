@@ -19,10 +19,12 @@ This document is the single index for limitations cited across the evaluation.
   perception soundness proof.
 - HIL and embedded evidence are host/mock and host-equivalence results; no real
   Saarthi H7 bytes or MCU WCET claim is made.
-- The Bennett scene uses approximate OSM boundaries and local masses; the
-  recorded screenshots do not yet satisfy the professional campus/UI visual gate.
-- The clean headless S16 run has `git_dirty=false`; the separate clean windowed
-  rerun crashed in the host PhysX CUDA shim before writing a receipt, so the
-  professional visual/UI gate remains unproven.
+- The Bennett scene uses approximate OSM boundaries and local masses; the clean
+  screenshots demonstrate the rendered fallback and UI, not surveyed or
+  photogrammetric campus fidelity.
+- The clean headless and windowed S16 manifests have `git_dirty=false` and pass
+  all twelve mission predicates. Windowed evidence uses an off-screen Win32
+  `PrintWindow` capture with DPI-padding trim; this demonstrates Kit rendering on
+  the host, not a physical-display or native operator-control guarantee.
 - The repaired publication bundle is byte- and digest-validated (56/56 outputs;
   8,402/8,402 matrix inputs), subject to the lightweight-core boundary above.

@@ -102,6 +102,11 @@ The bounded project smoke test then verified:
 
 Final acceptance runs 3, 4, and 5 each reached `COMPLETE`, visited all waypoints, performed the avoidance transition/detour, returned home, and landed with zero collisions. Each simulated 26.2 s and 1,310 steps. Observed performance was approximately 161–180 simulation steps/s, 3.21–3.60 real-time factor, and 2,224 MiB total GPU memory reported at summary time. GPU utilization at summary capture was about 13%.
 
-One visible Kit run was also completed. The `kit` visualizer registered, the same nine-transition mission reached `COMPLETE`, and the app shut down normally. With the window renderer it achieved about 25.4 simulation steps/s, 0.51 real-time factor, 4,554 MiB GPU memory, and 61% GPU utilization at summary capture. New summaries also record process CPU time and normalized average host CPU utilization.
+The final visible Kit run was completed from clean commit `7a1e524`. The `kit`
+visualizer registered, the Bennett five-point mission reached `COMPLETE`, and the
+app shut down normally. It recorded 4,450 MiB peak GPU memory, four native
+Kit-window captures, and four renderer-evidence panels; each PNG was inspected for
+the dashboard and real renderer content. New summaries also record process CPU
+time and normalized average host CPU utilization.
 
 The final headless verification recorded 8.67 s of process CPU time over 7.95 s wall time, equivalent to about 6.82% of the 16-logical-CPU host, while maintaining 164.8 simulation steps/s and 3.30 real-time factor.
