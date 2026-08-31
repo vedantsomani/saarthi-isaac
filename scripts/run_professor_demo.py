@@ -963,15 +963,19 @@ def main() -> int:
                 screenshot_event = "inspection_target"
             if fsm.state is FlightState.COMPLETE:
                 screenshot_event = "mission_complete"
-            # The terminal transition can occur between the 0.20 s dashboard
-            # refreshes. Push one final snapshot before capturing so the
-            # completion evidence itself reads FSM=COMPLETE rather than the
-            # preceding LAND state.
-            if screenshot_event == "mission_complete" and dashboard is not None:
+            # Event-triggered captures can occur between the 0.20 s dashboard
+            # refreshes. Push one final snapshot before capturing so each named
+            # evidence frame reflects its event (including GNSS DENIED and the
+            # shield decision), and the terminal frame reads FSM=COMPLETE rather
+            # than the preceding LAND state.
+            if screenshot_event is not None and dashboard is not None:
+                display_gnss_state = latest_gnss_state
+                if screenshot_event == "gnss_denial":
+                    display_gnss_state = GnssState.DENIED
                 dashboard.update(
                     DashboardSnapshot(
                         sim_time, fsm.state, control_api.mode, control_api.armed,
-                        state.position, target, latest_gnss_state,
+                        state.position, target, display_gnss_state,
                         belief.covariance_trace_m2, belief.estimator_health,
                         latest_flow_quality, weather.source, weather.wind_speed_mps,
                         weather.gust_mps, latest_shield_decision, len(shield.interventions),
