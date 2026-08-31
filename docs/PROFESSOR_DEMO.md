@@ -83,8 +83,8 @@ cannot masquerade as success merely because Kit returned zero.
 ## Measured acceptance
 
 The final clean windowed run is
-`phase22_clean_windowed_printwindow_final` on the RTX 5070 Laptop GPU. Its
-manifest records commit `7a1e524` and `git_dirty=false`. It reached `COMPLETE`
+`phase22_clean_windowed_printwindow_final4` on the RTX 5070 Laptop GPU. Its
+manifest records commit `9b375cf` and `git_dirty=false`. It reached `COMPLETE`
 after 161.22 simulated seconds with 5/5 route points, four findings, zero
 collisions/safety violations, and exactly one `MODIFY` intervention. The denial
 lasted 16.00 s, covariance grew by 0.608894 m^2, estimator RMSE was 0.217487 m,
@@ -95,6 +95,10 @@ physical weather force was 0.042560 N. Peak VRAM was 4,450 MiB, below the
 `NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL`. Direct inspection confirmed all
 four PNGs contain the PRAHARI dashboard, Kit panels, and the real renderer frame
 inside the labeled `KIT RENDERER FRAME - CAPTURED` panel.
+
+The schema-2 manifest inventories 12 emitted artifacts by SHA-256. The launcher
+receipt `_launcher_receipt_1905513403142374726.json` has exit code 0, matches the
+manifest and summary hashes, and carries the eight PNG hashes.
 
 The clean headless companion `phase22_clean_headless_postcommit_cuda_retry`
 records the same mission metrics and `git_dirty=false` without desktop capture;

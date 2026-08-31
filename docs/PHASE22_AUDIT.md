@@ -19,7 +19,7 @@ not convert missing evidence into a pass.
 | S15 inspection | 3 targets, precision 0.75, recall 1.0, mean geotag error 0.24037 m | PASS (evaluation-only) |
 | S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (clean headless and windowed runs) |
 | Clean main checkout | Main checkout is clean after the post-repair documentation updates; repaired matrix/publication commits are ancestors | PASS |
-| Windowed visual run | `phase22_clean_windowed_printwindow_final`, commit `7a1e524`, `git_dirty=false`; all 12 predicates true; four dashboard-plus-renderer-panel PNGs inspected; 4,450 MiB peak VRAM | PASS |
+| Windowed visual run | `phase22_clean_windowed_printwindow_final4`, commit `9b375cf`, `git_dirty=false`; all 12 predicates true; four dashboard-plus-renderer-panel PNGs inspected; 4,450 MiB peak VRAM; schema-2 manifest and receipt bind 12 artifacts and eight PNG hashes | PASS |
 
 ## Historical hard findings from the initial review
 
@@ -138,10 +138,12 @@ hardware/limitations claims said clean headless integration, not windowed or
 visual acceptance, and that Phase 20 was explicitly partial/blocked external
 before the final visual rerun.
 
-The final clean windowed run `phase22_clean_windowed_printwindow_final` was then
-executed from committed source `7a1e524` with `git_dirty=false`. It reached
+The final clean windowed run `phase22_clean_windowed_printwindow_final4` was then
+executed from committed source `9b375cf` with `git_dirty=false`. It reached
 `COMPLETE` at 161.22 simulated seconds, passed all twelve acceptance predicates,
-and wrote the required launcher receipt. Four off-screen Win32 `PrintWindow`
+and wrote the required schema-2 launcher receipt. The receipt matches the
+manifest and summary SHA-256 values and carries all eight PNG hashes. Four
+off-screen Win32 `PrintWindow`
 captures were inspected: each contains the PRAHARI dashboard, Kit panels, and a
 real renderer frame inside the labeled evidence panel; the run reports four
 native captures and four renderer panels at 4,450 MiB peak VRAM. The visual/UI

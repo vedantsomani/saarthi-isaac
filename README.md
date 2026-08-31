@@ -88,9 +88,14 @@ Finalized headless acceptance runs 3, 4, and 5 all reached `COMPLETE` with:
 - roughly 161–180 simulation steps/s and 3.21–3.60× real time;
 - approximately 2,224 MiB GPU memory reported by `nvidia-smi` at summary time.
 
-A separately validated **windowed** run registered the Kit visualizer, completed the same mission, and shut down normally. The final clean run (`phase22_clean_windowed_printwindow_final`, manifest commit `7a1e524`, `git_dirty=false`) reached `COMPLETE` at 161.22 s with 5/5 route points, four findings, zero collisions/safety violations, 0.608894 m² covariance growth, 0.217487 m estimator RMSE, 0.374231 m final error, 0.042560 N peak weather force, and one shield modification. It used 4,450 MiB peak VRAM and captured four dashboard-plus-renderer-panel frames using `NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL`.
+A separately validated **windowed** run registered the Kit visualizer, completed the same mission, and shut down normally. The final clean run (`phase22_clean_windowed_printwindow_final4`, manifest commit `9b375cf`, `git_dirty=false`) reached `COMPLETE` at 161.22 s with 5/5 route points, four findings, zero collisions/safety violations, 0.608894 m² covariance growth, 0.217487 m estimator RMSE, 0.374231 m final error, 0.042560 N peak weather force, and one shield modification. It used 4,450 MiB peak VRAM and captured four dashboard-plus-renderer-panel frames using `NATIVE_KIT_WINDOW_WITH_RENDERER_EVIDENCE_PANEL`. The schema-2 manifest inventories 12 artifacts by SHA-256, and the launcher receipt binds the run, summary, manifest, and eight PNG hashes.
 
 The first post-implementation run exposed an Isaac Lab 3.0 quaternion-order integration defect and correctly ended in `FAILSAFE`. The installed API declares `root_quat_w` as XYZW; the adapter now converts it to the controller's explicit WXYZ convention. The failed log was retained locally instead of hidden.
+
+The hash-bound final evidence run is `phase22_clean_windowed_printwindow_final4` from
+source commit `9b375cf` (`git_dirty=false`). Its schema-2 manifest inventories 12
+artifacts by SHA-256, and receipt `_launcher_receipt_1905513403142374726.json`
+binds the run, summary, manifest, and all eight PNG hashes.
 
 ## Architecture
 

@@ -135,9 +135,11 @@ commit/source hashes. S14 prevented the modeled finite-abstraction violation, S1
 measured precision 0.75 and recall 1.0, and the clean headless S16 Bennett
 integration run passed all recorded acceptance predicates with `git_dirty=false`.
 The companion clean windowed S16 run
-`phase22_clean_windowed_printwindow_final` also records `git_dirty=false`, all
+`phase22_clean_windowed_printwindow_final4` also records `git_dirty=false`, all
 twelve predicates true, four native Kit-window captures, and four inspected
-dashboard-plus-renderer evidence panels at 4,450 MiB peak VRAM.
+dashboard-plus-renderer evidence panels at 4,450 MiB peak VRAM. Its schema-2
+manifest inventories 12 artifacts by SHA-256; the launcher receipt binds the
+run, summary, manifest, and eight PNG hashes.
 
 `output_manifest.json` records hashes for all 56 generated outputs. Tables include
 median/std/min/max fields and Wilson intervals for binary rates. The historical
