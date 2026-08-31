@@ -352,6 +352,62 @@ def _capture_desktop_window(path: Path) -> bool:
                 if attached:
                     user32.AttachThreadInput(foreground_thread, target_thread, False)
             time.sleep(0.10)
+        # ``ImageGrab.grab(window=...)`` can still sample the foreground desktop
+        # surface on Windows when an elevated always-on-top window owns focus.
+        # Ask the target Kit window to paint into an off-screen DIB first; this
+        # preserves the dashboard and the renderer-evidence panel without
+        # changing the operator's desktop or advancing the simulation.
+        try:
+            class BitmapInfoHeader(ctypes.Structure):
+                _fields_ = (
+                    ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                    ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                    ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                    ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                    ("biClrImportant", wintypes.DWORD),
+                )
+
+            class BitmapInfo(ctypes.Structure):
+                _fields_ = [("bmiHeader", BitmapInfoHeader), ("bmiColors", wintypes.DWORD * 3)]
+
+            width = rect.right - rect.left
+            height = rect.bottom - rect.top
+            if width >= 800 and height >= 500:
+                gdi32 = ctypes.windll.gdi32
+                window_dc = user32.GetWindowDC(hwnd)
+                memory_dc = gdi32.CreateCompatibleDC(window_dc)
+                bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+                old_bitmap = gdi32.SelectObject(memory_dc, bitmap)
+                try:
+                    rendered = user32.PrintWindow(hwnd, memory_dc, 3)  # PW_RENDERFULLCONTENT
+                    info = BitmapInfo()
+                    info.bmiHeader.biSize = ctypes.sizeof(BitmapInfoHeader)
+                    info.bmiHeader.biWidth = width
+                    info.bmiHeader.biHeight = -height  # top-down DIB
+                    info.bmiHeader.biPlanes = 1
+                    info.bmiHeader.biBitCount = 32
+                    pixels = ctypes.create_string_buffer(width * height * 4)
+                    rows = gdi32.GetDIBits(
+                        memory_dc, bitmap, 0, height, pixels, ctypes.byref(info), 0
+                    )
+                    if rendered and rows == height:
+                        from PIL import Image
+
+                        Image.frombuffer(
+                            "RGB", (width, height), pixels, "raw", "BGRX", 0, 1
+                        ).save(path)
+                        if path.is_file():
+                            return True
+                finally:
+                    gdi32.SelectObject(memory_dc, old_bitmap)
+                    gdi32.DeleteObject(bitmap)
+                    gdi32.DeleteDC(memory_dc)
+                    user32.ReleaseDC(hwnd, window_dc)
+        except (OSError, AttributeError, TypeError, ValueError):
+            # Protected windows and older display drivers may reject
+            # PrintWindow; retain the Pillow/desktop fallbacks below.
+            pass
         # Let the compositor and the GPU-backed viewport settle before
         # ImageGrab samples the composed desktop surface.  Deliberately avoid
         # stealing foreground focus from the operator's shell: some Vulkan
