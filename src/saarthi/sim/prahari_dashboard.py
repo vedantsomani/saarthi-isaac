@@ -101,13 +101,13 @@ class PrahariDashboard:
                         ("FSM", "IDLE"), ("MODE", "DISARMED"),
                         ("ARMED", "NO"), ("POSITION", "0, 0, 0 m"),
                         ("TARGET", "0, 0, 0 m"), ("ROUTE", "0 / 5"),
+                        ("SHIELD", "PASS"), ("INTERVENTIONS", "0"),
                     ):
                         self._value(key, value)
                     self._section("BELIEF & SAFETY")
                     for key, value in (
                         ("GNSS", "AVAILABLE"), ("COVARIANCE", "0.000 m²"),
                         ("ESTIMATOR", "GOOD"), ("FLOW QUALITY", "0.00"),
-                        ("SHIELD", "PASS"), ("INTERVENTIONS", "0"),
                     ):
                         self._value(key, value)
                     self._section("WEATHER & INSPECTION")

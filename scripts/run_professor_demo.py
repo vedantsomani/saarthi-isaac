@@ -160,6 +160,19 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _artifact_inventory(output_dir: Path) -> tuple[dict[str, str], str]:
+    """Return hashes for every emitted artifact except the self-referential manifest."""
+    hashes = {
+        path.relative_to(output_dir).as_posix(): _sha256(path)
+        for path in sorted(output_dir.rglob("*"))
+        if path.is_file() and path.name != "manifest.json"
+    }
+    inventory_bytes = json.dumps(
+        hashes, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashes, hashlib.sha256(inventory_bytes).hexdigest()
+
+
 def _controller() -> GeometricPositionController:
     return GeometricPositionController(
         position_kp=(1.35, 1.35, 2.10), velocity_kd=(1.80, 1.80, 1.70),
@@ -500,12 +513,19 @@ def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path)
     return 0 if payload["finite_state"] else 2
 
 
+_completed_run_id: str | None = None
+_completed_output_dir: Path | None = None
+
+
 def main() -> int:
+    global _completed_run_id, _completed_output_dir
     run_id = args.run_id or datetime.now(timezone.utc).strftime("prahari_demo_%Y%m%dT%H%M%SZ")
     if not run_id or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for character in run_id):
         raise ValueError("run-id must contain only letters, digits, underscore, or hyphen")
     output_dir = ROOT / "logs" / "professor_demo" / run_id
     output_dir.mkdir(parents=True, exist_ok=True)
+    _completed_run_id = run_id
+    _completed_output_dir = output_dir
 
     world = PrahariWorld(dt_s=0.02, device=str(args.device))
     world.sim.reset()
@@ -1133,9 +1153,12 @@ def main() -> int:
     with telemetry_path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(telemetry[0]))
         writer.writeheader(); writer.writerows(telemetry)
-    _atomic_json(output_dir / "summary.json", summary)
+    summary_path = output_dir / "summary.json"
+    _atomic_json(summary_path, summary)
+    artifact_sha256, artifact_inventory_sha256 = _artifact_inventory(output_dir)
     manifest = {
-        "schema_version": 1, "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "schema_version": 2, "run_id": run_id,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": _git_output("rev-parse", "HEAD"),
         "git_dirty": bool(_git_output("status", "--porcelain")),
         "isaac_sim_version": (Path(os.environ.get("ISAAC_PATH", r"C:\isaacsim")) / "VERSION").read_text(encoding="utf-8").strip(),
@@ -1146,6 +1169,10 @@ def main() -> int:
         "navigation_config_sha256": _sha256(ROOT / "configs" / "navigation" / "classical.yaml"),
         "shield_config_sha256": _sha256(ROOT / "configs" / "shield" / "default.yaml"),
         "inspection_config_sha256": _sha256(ROOT / "configs" / "inspection" / "bennett_demo.yaml"),
+        "summary_sha256": _sha256(summary_path),
+        "artifact_sha256": artifact_sha256,
+        "artifact_inventory_sha256": artifact_inventory_sha256,
+        "artifact_count": len(artifact_sha256),
         "success": mission_success,
     }
     _atomic_json(output_dir / "manifest.json", manifest)
@@ -1170,7 +1197,35 @@ try:
             "PRAHARI_LAUNCH_RECEIPT",
             str(ROOT / "logs" / "professor_demo" / f"_launcher_receipt_{launch_token}.json"),
         )
-        _atomic_json(Path(receipt_path), {"schema_version": 1, "exit_code": exit_code})
+        receipt = {
+            "schema_version": 2,
+            "exit_code": exit_code,
+            "run_id": _completed_run_id,
+        }
+        if _completed_output_dir is not None:
+            summary_candidates = (
+                _completed_output_dir / "summary.json",
+                _completed_output_dir / "smoke_summary.json",
+            )
+            for candidate in summary_candidates:
+                if candidate.is_file():
+                    receipt["summary_file"] = candidate.name
+                    receipt["summary_sha256"] = _sha256(candidate)
+                    break
+            manifest_path = _completed_output_dir / "manifest.json"
+            if manifest_path.is_file():
+                manifest_payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+                receipt.update({
+                    "manifest_sha256": _sha256(manifest_path),
+                    "artifact_inventory_sha256": manifest_payload.get("artifact_inventory_sha256"),
+                    "artifact_count": manifest_payload.get("artifact_count"),
+                    "png_sha256": {
+                        name: digest
+                        for name, digest in manifest_payload.get("artifact_sha256", {}).items()
+                        if name.lower().endswith(".png")
+                    },
+                })
+        _atomic_json(Path(receipt_path), receipt)
 finally:
     # Preserve the mission/smoke return code through Kit's fast-shutdown path.
     simulation_app.close(exit_code=exit_code)
