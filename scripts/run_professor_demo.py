@@ -237,6 +237,70 @@ def _inside_collision_mass(position: Vector3, world: PrahariWorld) -> bool:
     return False
 
 
+def _capture_desktop_window(path: Path) -> bool:
+    """Capture the visible Kit application window, including docked UI panels.
+
+    ``capture_viewport_to_file`` and the swapchain helper can legitimately return
+    the rendered viewport only on some Kit builds. For a windowed acceptance run,
+    prefer a bounded native desktop capture of the visible Isaac/PRAHARI window so
+    the dashboard is part of the evidence. If the host has no discoverable window
+    or screen capture is unavailable, the caller falls back to Kit capture.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        from PIL import ImageGrab
+
+        user32 = ctypes.windll.user32
+        titles: list[tuple[int, str]] = []
+        enum_proc_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        @enum_proc_type
+        def _enum_window(hwnd: int, _lparam: int) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buffer, length + 1)
+            title = buffer.value.strip()
+            if title:
+                titles.append((int(hwnd), title))
+            return True
+
+        user32.EnumWindows(_enum_window, 0)
+        foreground = int(user32.GetForegroundWindow())
+        keywords = ("isaac", "omniverse", "prahari", "kit")
+        matching = [item for item in titles if any(word in item[1].lower() for word in keywords)]
+        if foreground and any(hwnd == foreground for hwnd, _ in matching):
+            hwnd = foreground
+        elif matching:
+            hwnd = matching[0][0]
+        else:
+            return False
+
+        class Rect(ctypes.Structure):
+            _fields_ = (
+                ("left", wintypes.LONG), ("top", wintypes.LONG),
+                ("right", wintypes.LONG), ("bottom", wintypes.LONG),
+            )
+
+        rect = Rect()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return False
+        if rect.right <= rect.left or rect.bottom <= rect.top:
+            return False
+        image = ImageGrab.grab(
+            bbox=(rect.left, rect.top, rect.right, rect.bottom),
+            all_screens=True,
+        )
+        image.save(path)
+        return path.is_file()
+    except (ImportError, OSError, AttributeError, TypeError, ValueError):
+        return False
+
+
 def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path) -> int:
     command = ControlCommand(0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), 0.0)
     sim_time = 0.0
@@ -726,21 +790,22 @@ def main() -> int:
                 and screenshot_event not in screenshots_requested
             ):
                 try:
-                    # Capture the complete Kit swapchain so the recorded evidence
-                    # includes the PRAHARI dashboard/UI as well as the viewport.
-                    # Fall back to a viewport-only capture on older Kit builds.
-                    try:
-                        import omni.renderer_capture
-                        renderer_capture = omni.renderer_capture.acquire_renderer_capture_interface()
-                        renderer_capture.capture_next_frame_swapchain(
-                            str(screenshot_paths[screenshot_event])
-                        )
-                    except (ImportError, AttributeError):
-                        from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
-                        capture_viewport_to_file(
-                            get_active_viewport(),
-                            file_path=str(screenshot_paths[screenshot_event]),
-                        )
+                    # Prefer a bounded native desktop capture so the docked
+                    # dashboard/UI is included. Fall back through Kit's full
+                    # swapchain and then viewport-only capture for older or
+                    # non-interactive hosts.
+                    screenshot_path = screenshot_paths[screenshot_event]
+                    if not _capture_desktop_window(screenshot_path):
+                        try:
+                            import omni.renderer_capture
+                            renderer_capture = omni.renderer_capture.acquire_renderer_capture_interface()
+                            renderer_capture.capture_next_frame_swapchain(str(screenshot_path))
+                        except (ImportError, AttributeError):
+                            from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                            capture_viewport_to_file(
+                                get_active_viewport(),
+                                file_path=str(screenshot_path),
+                            )
                     screenshots_requested.add(screenshot_event)
                 except Exception as error:
                     print(
