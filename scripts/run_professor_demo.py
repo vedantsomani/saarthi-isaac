@@ -272,25 +272,29 @@ def _capture_desktop_window(path: Path) -> bool:
         user32.EnumWindows(_enum_window, 0)
         foreground = int(user32.GetForegroundWindow())
         keywords = ("isaac", "omniverse", "prahari", "kit")
-        matching = [item for item in titles if any(word in item[1].lower() for word in keywords)]
-        if foreground and any(hwnd == foreground for hwnd, _ in matching):
-            hwnd = foreground
-        elif matching:
-            hwnd = matching[0][0]
-        else:
-            return False
-
         class Rect(ctypes.Structure):
             _fields_ = (
                 ("left", wintypes.LONG), ("top", wintypes.LONG),
                 ("right", wintypes.LONG), ("bottom", wintypes.LONG),
             )
 
-        rect = Rect()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        def _rect(hwnd: int) -> Rect | None:
+            rect = Rect()
+            if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                return None
+            if rect.right - rect.left < 800 or rect.bottom - rect.top < 500:
+                return None
+            return rect
+
+        matching = [item for item in titles if any(word in item[1].lower() for word in keywords)]
+        sized = [(hwnd, _rect(hwnd)) for hwnd, _title in matching]
+        sized = [(hwnd, rect) for hwnd, rect in sized if rect is not None]
+        if not sized:
             return False
-        if rect.right <= rect.left or rect.bottom <= rect.top:
-            return False
+        if foreground and any(hwnd == foreground for hwnd, _rect_value in sized):
+            hwnd, rect = foreground, next(rect for candidate, rect in sized if candidate == foreground)
+        else:
+            hwnd, rect = max(sized, key=lambda item: (item[1].right - item[1].left) * (item[1].bottom - item[1].top))
         image = ImageGrab.grab(
             bbox=(rect.left, rect.top, rect.right, rect.bottom),
             all_screens=True,
