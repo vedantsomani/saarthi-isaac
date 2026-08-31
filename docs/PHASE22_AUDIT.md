@@ -153,3 +153,15 @@ The overall PRAHARI v1.0 evidence release is **VERIFIED WITH DOCUMENTED
 LIMITATIONS**. The negative P/B/BS learned-policy result, approximate Bennett
 masses, synthetic detector, simulated perfect attitude input, and host/mock HIL
 boundary remain explicit; no superiority, physical-flight, or MCU claim is made.
+
+## Final independent audit after hash-bound rerun (2026-09-01)
+
+The read-only reviewer rechecked clean HEAD `032c7ab`, the final4 manifest and
+receipt, all 12 artifact hashes and the inventory digest, all four composite
+PNG states, the pure gate, and documentation consistency. It returned **PASS**:
+the denial frame is labeled and supported by 160 DENIED telemetry samples; the
+shield frame visibly shows `MODIFY` and `INTERVENTIONS 1`; the inspection frame
+shows route `3/5`; and the completion frame shows `FSM COMPLETE` and route `5/5`.
+The remaining limitations are the documented negative P/B/BS learned-policy
+result, approximate Bennett masses, synthetic detector, simulated perfect
+attitude input, host/mock HIL, and absence of MCU/WCET or real-flight evidence.
