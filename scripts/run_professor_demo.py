@@ -237,6 +237,35 @@ def _inside_collision_mass(position: Vector3, world: PrahariWorld) -> bool:
     return False
 
 
+def _pump_kit_frames_without_physics(frame_count: int) -> None:
+    """Pump Kit UI/render frames without advancing the live simulation timeline.
+
+    ``SimulationApp.update()`` normally allows Kit's player timeline to advance,
+    which would add unaccounted physics steps to the deterministic explicit
+    ``SimulationContext.step()`` loop.  Isaac Lab's Kit visualizer uses the same
+    setting guard around its own app pump; keep the capture-only pumps consistent
+    with that contract.
+    """
+    if frame_count <= 0:
+        return
+    try:
+        from isaaclab.app.settings_manager import get_settings_manager
+
+        settings = get_settings_manager()
+        previous = settings.get("/app/player/playSimulations", True)
+        settings.set_bool("/app/player/playSimulations", False)
+        try:
+            for _ in range(frame_count):
+                simulation_app.update()
+        finally:
+            settings.set_bool("/app/player/playSimulations", bool(previous))
+    except (ImportError, AttributeError, TypeError, ValueError):
+        # Keep the fallback useful for older Kit builds where the settings
+        # manager is unavailable; normal Isaac Lab builds take the guarded path.
+        for _ in range(frame_count):
+            simulation_app.update()
+
+
 def _capture_desktop_window(path: Path) -> bool:
     """Capture the visible Kit application window, including docked UI panels.
 
@@ -304,9 +333,9 @@ def _capture_desktop_window(path: Path) -> bool:
         # Let the compositor and the GPU-backed viewport settle before
         # ImageGrab samples the composed desktop surface.  Deliberately avoid
         # stealing foreground focus from the operator's shell: some Vulkan
-        # swapchains are redirected to black during that transition.
-        for _ in range(15):
-            simulation_app.update()
+        # swapchains are redirected to black during that transition.  Keep
+        # this short because Kit's app pump also advances its live timeline.
+        _pump_kit_frames_without_physics(8)
         time.sleep(0.20)
         image = ImageGrab.grab(
             bbox=(rect.left, rect.top, rect.right, rect.bottom),
@@ -853,8 +882,7 @@ def main() -> int:
                     # Kit surface. Flush a few UI/render frames first so the
                     # visible viewport is not sampled during its first black
                     # frame after a camera or dashboard update.
-                    for _ in range(30):
-                        simulation_app.update()
+                    _pump_kit_frames_without_physics(3)
                     # Ask Kit for a rendered frame before sampling the native
                     # desktop surface.  On some windowed hosts this first
                     # explicit viewport capture primes the swapchain; without
@@ -872,12 +900,13 @@ def main() -> int:
                             file_path=str(viewport_path),
                         )
                         # The renderer capture is queued on the Kit render
-                        # thread; advance a few frames so the PNG exists before
-                        # the ``ui.Image`` resolves its source URL.
+                        # thread.  Pump enough UI frames for the PNG to land,
+                        # but guard the Kit player setting so these capture-only
+                        # frames do not advance the deterministic physics loop.
                         for _ in range(60):
-                            simulation_app.update()
                             if viewport_path.is_file():
                                 break
+                            _pump_kit_frames_without_physics(1)
                         if render_capture_window is not None:
                             render_capture_window.visible = False
                         if viewport_path.is_file():
@@ -885,8 +914,7 @@ def main() -> int:
                                 viewport_path, screenshot_event,
                             )
                             renderer_panel_count += 1
-                            for _ in range(8):
-                                simulation_app.update()
+                            _pump_kit_frames_without_physics(8)
                     except Exception:
                         viewport_path = None
                     native_captured = _capture_desktop_window(screenshot_path)
