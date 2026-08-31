@@ -394,11 +394,21 @@ def _capture_desktop_window(path: Path) -> bool:
                     if rendered and rows == height:
                         from PIL import Image
 
-                        Image.frombuffer(
+                        rendered_image = Image.frombuffer(
                             "RGB", (width, height), pixels, "raw", "BGRX", 0, 1
-                        ).save(path)
-                        if path.is_file():
-                            return True
+                        )
+                        # A DPI-aware Kit process can report a physical window
+                        # rectangle larger than the painted surface.  PrintWindow
+                        # then leaves a pure-black trailing strip; trim only the
+                        # outer black padding so dashboard/panel content remains
+                        # untouched and the evidence is self-contained.
+                        painted_bbox = rendered_image.getbbox()
+                        if painted_bbox is not None:
+                            if painted_bbox != (0, 0, width, height):
+                                rendered_image = rendered_image.crop(painted_bbox)
+                            rendered_image.save(path)
+                            if path.is_file():
+                                return True
                 finally:
                     gdi32.SelectObject(memory_dc, old_bitmap)
                     gdi32.DeleteObject(bitmap)
