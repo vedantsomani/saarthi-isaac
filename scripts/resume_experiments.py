@@ -45,9 +45,15 @@ def main() -> None:
                 run_id = f"{scenario.scenario_id}_{algorithm}_seed{seed}"
                 if run_id in existing:
                     continue
+                partial = args.output / run_id
+                if partial.exists():
+                    leftovers = list(partial.rglob("*"))
+                    if any(item.is_file() for item in leftovers):
+                        raise RuntimeError(f"incomplete non-empty run directory: {partial}")
+                    partial.rmdir()
                 metrics = run_trial(
                     algorithm=algorithm, scenario=scenario, seed=seed, base_config=base,
-                    output_directory=args.output / run_id,
+                    output_directory=partial,
                     git_commit=batch["git_commit"],
                     point_checkpoint=args.point_checkpoint,
                     belief_checkpoint=args.belief_checkpoint,
