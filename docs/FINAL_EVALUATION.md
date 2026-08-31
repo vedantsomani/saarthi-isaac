@@ -92,7 +92,10 @@ launcher:
 ```
 
 All output paths are immutable. Select a new run ID rather than overwriting an
-existing batch.
+existing batch. The retained final matrix is anchored to commit `2b56bff`; for
+an exact information-manifest reproduction, use a clean checkout of that commit
+with `core.autocrlf=false` (the relevant source bytes are otherwise identical in
+the descendant repair commits).
 
 ## Generated research artifacts
 
