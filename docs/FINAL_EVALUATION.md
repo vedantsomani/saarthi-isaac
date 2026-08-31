@@ -135,4 +135,6 @@ integration run passed all recorded acceptance predicates with `git_dirty=false`
 `output_manifest.json` records hashes for all 56 generated outputs. Tables include
 median/std/min/max fields and Wilson intervals for binary rates. The historical
 surrogate findings remain in the audit record, but are not mixed into the repaired
-result.
+result. A second clean regeneration at
+`logs/final_evaluation/final_repaired_clean_s16_postaudit` produced the same 56
+output hashes byte-for-byte and independently revalidated every output hash.
