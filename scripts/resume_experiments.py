@@ -73,7 +73,7 @@ def main() -> None:
         writer.writerows(rows)
     batch["artifact_hashes"] = {
         path.relative_to(args.output).as_posix(): sha256_file(path)
-        for path in sorted(args.output.glob("*/**"))
+        for path in sorted(args.output.rglob("*"))
         if path.is_file() and path.name != "batch_manifest.json"
     }
     batch["manifest_sha256"] = hash_config({key: value for key, value in batch.items() if key != "manifest_sha256"})
