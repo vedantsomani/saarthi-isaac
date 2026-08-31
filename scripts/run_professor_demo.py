@@ -330,6 +330,28 @@ def _capture_desktop_window(path: Path) -> bool:
             hwnd, rect = foreground, next(rect for candidate, rect in sized if candidate == foreground)
         else:
             hwnd, rect = max(sized, key=lambda item: (item[1].right - item[1].left) * (item[1].bottom - item[1].top))
+        # If another desktop window (for example an already-open performance
+        # monitor) owns the foreground, activate the Kit window before sampling
+        # the desktop.  Attach the GUI threads briefly so Windows allows the
+        # foreground hand-off without synthesizing keyboard input.
+        if foreground != hwnd:
+            target_thread = user32.GetWindowThreadProcessId(hwnd, None)
+            foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
+            attached = bool(
+                foreground_thread
+                and target_thread
+                and foreground_thread != target_thread
+                and user32.AttachThreadInput(foreground_thread, target_thread, True)
+            )
+            try:
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                user32.BringWindowToTop(hwnd)
+                user32.SetForegroundWindow(hwnd)
+                user32.SetActiveWindow(hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(foreground_thread, target_thread, False)
+            time.sleep(0.10)
         # Let the compositor and the GPU-backed viewport settle before
         # ImageGrab samples the composed desktop surface.  Deliberately avoid
         # stealing foreground focus from the operator's shell: some Vulkan
