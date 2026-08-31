@@ -43,6 +43,7 @@ Simulator smoke and full-mission acceptance are intentionally separate:
 ```bat
 scripts\run_prahari_demo.bat --viz none --smoke-seconds 2 --run-id prahari_smoke
 scripts\run_prahari_demo.bat --viz none --run-id prahari_headless_acceptance
+scripts\run_prahari_demo.bat --viz none --run-id phase22_clean_headless
 ```
 
 Smoke verifies app/scene/articulation startup, finite state, physics stepping, and
@@ -81,7 +82,7 @@ cannot masquerade as success merely because Kit returned zero.
 
 ## Measured acceptance
 
-The final validated windowed run was
+The historical validated windowed run was
 `phase20_windowed_acceptance_final` on an RTX 5070 Laptop GPU. It reached
 `COMPLETE` after 155.28 simulated seconds with 5/5 route points, four findings,
 zero collisions, zero safety violations, and exactly one `MODIFY` intervention.
@@ -89,6 +90,15 @@ The denial lasted 16.00 s, covariance grew by 0.02154 m², estimator RMSE was
 0.20131 m, final position error was 0.37425 m, path length was 151.347 m, and
 maximum physical weather force was 0.03526 N. Peak windowed VRAM was 4,485 MiB,
 below the 7,168 MiB target.
+
+The current clean headless run is `phase22_clean_headless`. It reached `COMPLETE`
+after 157.22 simulated seconds with 5/5 route points, four findings, zero
+collisions/safety violations, one `MODIFY` intervention, 0.608894 m² covariance
+growth, 0.217487 m estimator RMSE, 0.374231 m final position error, and 0.044256 N
+maximum physical weather force. Its manifest records `git_dirty=false`. The
+separate clean windowed retry `phase22_clean_acceptance` crashed in the host
+PhysX CUDA shim before writing a completion receipt and is not counted as a
+passing visual run.
 
 ## Claim boundaries
 

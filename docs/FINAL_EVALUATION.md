@@ -2,29 +2,30 @@
 
 ## Claim status
 
-The current implementation produced a 30-seed matrix and publication bundle,
-but Phase 22 review found hard validity failures. The bundle at
-`logs/final_evaluation/final_466f5ab` is retained as a negative surrogate dataset,
-not accepted final research evidence.
-The repaired source and audit are now committed cleanly at `6b2b1f7`. The S16
-acceptance run still has dirty provenance, so it is not treated as reproducible
-release evidence.
+The repaired implementation now has a generated, loader-accepted 30-seed matrix
+and publication bundle at `logs/final_evaluation/final_repaired_clean_s16`.
+The matrix contains 1,680 S0-S13 trials, uses the integrated bounded EKF belief
+state, records symmetric P1-P8 candidate/residual safety metrics, and binds
+8,402 per-run artifacts by SHA-256. The publication bundle contains 56 outputs;
+all output hashes validate. The older `final_466f5ab` bundle remains retained as
+historical surrogate evidence and is not used for current conclusions.
 
-The measured surrogate result is negative for broad autonomy claims: six of 1,680 S0-S13
-trials succeeded (all P, seed 35, in S1/S2/S3/S11/S12/S13). C, B, and BS had no
-successes. Mission-success rates were C=0.000, P=0.0143, B=0.000, BS=0.000;
-safety-violation rates were C=1.000, P=0.8952, B=1.000, BS=1.000. Paired
-B-minus-P terminal error was +0.213401 m (95% CI [0.152737, 0.274066]); paired
-BS-minus-B safety violation was exactly 0. No superiority claim is made.
+The generated repaired result is negative for learned-policy autonomy claims:
+mission-success rates are C=0.812, P=0.002, B=0.000, BS=0.000 (420 trials per
+algorithm). P1-P8 residual safety-violation rates are C=0.712, P=0.931,
+B=0.686, BS=0.076. The shield therefore reduces residual violations in this
+lightweight core (BS-minus-B = -0.610, 95% CI [-0.656, -0.563]) but does not
+rescue the learned policies' mission completion. Paired B-minus-P terminal error
+is +0.282 m (95% CI [+0.262, +0.302]). No superiority claim is made.
 
-For S0-S13, `safety_violation` is the operational terminal outcome
-`collision OR boundary` emitted by the lightweight evaluation core. It is not a
-count of executed P1-P8 shield-property violations; those property decisions
-are evaluated separately in the shield/counterexample and S16 evidence. Likewise,
-the lightweight core carries a deterministic belief-variance state for the
-ablation, while Phase 5 estimator mathematics is covered by its own tests and
-the S16 integration boundary. These are explicit model boundaries, not hidden
-claims of full-estimator or formal-shield equivalence.
+For the historical surrogate only, `safety_violation` was the operational terminal outcome
+`collision OR boundary` emitted by the lightweight evaluation core. The repaired
+matrix instead reports residual executed P1-P8 property violations as
+`safety_violation`, while terminal `collision OR boundary` remains separately
+recorded as `terminal_safety_*`. Belief observations now come from the bounded
+diagonal EKF predict/update path in the evaluator and Isaac adapter; covariance
+growth, flow/range updates, and denial/recovery behavior are covered by tests and
+generated metrics.
 
 The generator never contains result constants. It reads per-trial artifacts,
 recomputes statistics including failures, writes the exact source rows behind
@@ -69,21 +70,25 @@ launcher:
   --algorithms C P B BS `
   --scenarios S0 S1 S2 S3 S4 S5 S6 S7 S8 S9 S10 S11 S12 S13 `
   --seeds 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 `
-  --output logs\experiments\final_matrix
+  --point-checkpoint checkpoints\rl\repair_full_p\policy.pt `
+  --belief-checkpoint checkpoints\rl\repair_full_b\policy.pt `
+  --output logs\experiments\final_repaired_2b56bff
 
 & 'C:\isaacsim\kit\python\python.exe' scripts\run_information_experiment.py `
   --evidence-tier final `
   --algorithms C P B BS `
   --seeds 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 `
-  --output logs\experiments\information_matrix_final.json
+  --point-checkpoint checkpoints\rl\repair_full_p\policy.pt `
+  --belief-checkpoint checkpoints\rl\repair_full_b\policy.pt `
+  --output logs\experiments\information_matrix_final_exact_lf_2b56bff.json
 
 & 'C:\isaacsim\kit\python\python.exe' scripts\final_evaluation.py `
-  --matrix-directory logs\experiments\final_matrix `
-  --information logs\experiments\information_matrix_final.json `
+  --matrix-directory logs\experiments\final_repaired_2b56bff `
+  --information logs\experiments\information_matrix_final_exact_lf_2b56bff.json `
   --counterexample-directory logs\phase3_counterexample `
-  --inspection-report logs\inspection\phase17_20260829_final\inspection_report.json `
-  --professor-summary logs\professor_demo\phase20_windowed_acceptance_final\summary.json `
-  --output logs\final_evaluation\final
+  --inspection-report logs\professor_demo\phase22_clean_headless\inspection_report.json `
+  --professor-summary logs\professor_demo\phase22_clean_headless\summary.json `
+  --output logs\final_evaluation\final_repaired_clean_s16
 ```
 
 All output paths are immutable. Select a new run ID rather than overwriting an
@@ -119,17 +124,15 @@ all 16 source CSVs, 32 image files, seven tables, and the report.
 
 ## Final evidence record
 
-The batch manifest records 1,680 retained trial artifacts across C/P/B/BS,
-S0-S13, and seeds 29-58, with no retries or reseeding. The information run
-records 60 control and 120 algorithm trials and is a controlled route
-experiment; it does not establish active-localization superiority. S14
-prevented the modeled finite-abstraction violation, S15 measured precision
-0.75 and recall 1.0, and the single S16 Bennett integration run passed all
-recorded acceptance predicates. These specialized results remain bounded by
-the limitations table.
+The repaired batch manifest records 1,680 retained trial artifacts across C/P/B/BS,
+S0-S13, and seeds 29-58, with no retries or reseeding. Its artifact inventory
+contains 8,402 files and independently re-hashes with zero mismatches. The exact
+information run records 60 control and 120 algorithm trials and shares the matrix
+commit/source hashes. S14 prevented the modeled finite-abstraction violation, S15
+measured precision 0.75 and recall 1.0, and the clean headless S16 Bennett
+integration run passed all recorded acceptance predicates with `git_dirty=false`.
 
-`output_manifest.json` records hashes for generated outputs; however, the audit
-found that the batch manifest does not yet bind every per-run artifact, SVG output
-contains wall-clock metadata, and the tables omit required median/std/min/max
-descriptives. The synthetic-shaped publication test is structural only and is not
-research evidence.
+`output_manifest.json` records hashes for all 56 generated outputs. Tables include
+median/std/min/max fields and Wilson intervals for binary rates. The historical
+surrogate findings remain in the audit record, but are not mixed into the repaired
+result.

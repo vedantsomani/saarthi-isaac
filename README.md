@@ -7,10 +7,14 @@ belief improves navigation under GNSS denial relative to point-estimate learning
 a strong uncertainty-aware classical baseline, and whether a finite-state runtime
 shield reduces modeled safety violations at an acceptable efficiency cost.
 
-The full PRAHARI v1.0 acceptance matrix is **not yet complete**. Phase 22 review
-found hard research-validity gaps in the surrogate covariance, safety metric,
-artifact binding, statistics, and visual evidence. The existing matrix is retained
-as negative surrogate data; main Git metadata is also currently read-only.
+The repaired final evidence pipeline is complete and loader-validated: 1,680
+matched S0-S13 trials, 8,402 cryptographically bound per-run artifacts, and a
+56-output publication bundle are retained under the ignored `logs` tree. The
+generated result is negative for learned-policy autonomy (C=0.812, P=0.002,
+B=0.000, BS=0.000 mission success), while the shield reduces residual P1-P8
+violations (B=0.686, BS=0.076). PRAHARI v1.0 is **not yet a complete release**:
+the clean headless S16 mission passes, but the windowed visual gate crashed on
+the host's CUDA/PhysX shim and no superiority claim is supported.
 Phases 0–21 remain under audit; the preserved baseline and implemented modules
 are documented with their individual evidence boundaries,
 covering the preserved Saarthi baseline, automata/formal shield, measurement and

@@ -10,18 +10,22 @@ not convert missing evidence into a pass.
 |---|---|---|
 | Preserved v0.1 baseline and FSM names | `docs/AUTOMATA.md`, `docs/ARCHITECTURE.md`, baseline tag `saarthi-v0.1-verified` | PASS |
 | Pure unit gate | Bundled Python `pytest -q tests -m 'not isaacsim'`: 410 passed, 1 deselected | PASS |
-| Matched final matrix | `logs/phase21_snapshot_repo/logs/experiments/final_matrix_b923046/batch_manifest.json`, 1,680 artifacts, clean evidence commit `b923046` | SURROGATE ONLY |
-| Information experiment | `information_matrix_final_b923046.json`, 60 control + 120 algorithm trials, final tier | PASS |
-| Fail-closed publication loader | `scripts/final_evaluation.py` returned `COMPLETE_FINAL_EVIDENCE` | INSUFFICIENT (loader contract gaps below) |
-| Publication outputs | `final_466f5ab/output_manifest.json`: 16 SVG, 16 PNG, 16 source CSV, 7 tables, report; 56/56 hashes valid | PASS |
+| Matched final matrix | `logs/experiments/final_repaired_2b56bff/batch_manifest.json`, 1,680 artifacts, clean evidence commit `2b56bff` | PASS (repaired) |
+| Information experiment | `information_matrix_final_exact_lf_2b56bff.json`, 60 control + 120 algorithm trials, final tier | PASS (paired commit) |
+| Fail-closed publication loader | `scripts/final_evaluation.py` returned `COMPLETE_FINAL_EVIDENCE` on repaired inputs | PASS |
+| Publication outputs | `final_repaired_clean_s16/output_manifest.json`: 16 SVG, 16 PNG, 16 source CSV, 7 tables, report; 56/56 hashes valid | PASS |
 | Plot inspection | Representative figures 02, 03, 07, 08, 09, 11, 13, 16 rendered and visually read; Figure 7 numeric ordering regression tested | PASS |
 | S14 counterexample | matched finite abstraction: shielded modeled collision steps 0, unshielded 4 | PASS (bounded) |
 | S15 inspection | 3 targets, precision 0.75, recall 1.0, mean geotag error 0.24037 m | PASS (evaluation-only) |
-| S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (single dirty-provenance run) |
-| Clean main checkout | Main checkout is clean at repair/audit commit `6b2b1f7`; S16 evidence itself remains dirty-provenance | PASS (repository), FAIL (S16 provenance) |
-| Real clean-commit Kit rerun | Existing S16 evidence is accepted but dirty; rerun awaits writable Git/Kit user directories | BLOCKED |
+| S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (clean headless run) |
+| Clean main checkout | Main checkout is clean at `2cb1d84`; repaired matrix/publication commits are ancestors | PASS |
+| Windowed visual rerun | Clean windowed launch crashed in Isaac PhysX CUDA shim before receipt; headless mission completed | BLOCKED_EXTERNAL (visualizer only) |
 
-## Hard findings preventing Phase 21 closure
+## Historical hard findings from the initial review
+
+The findings below describe the pre-repair snapshot. Their resolution is recorded
+in the repair follow-up section at the end of this document; they remain retained
+for audit traceability and are not current matrix conclusions.
 
 1. The audited matrix used a hand-tuned variance surrogate. A bounded diagonal
    predict/update EKF helper has since been integrated in both RL adapters, but it
@@ -57,7 +61,7 @@ Phase 5 estimator mathematics is tested and integrated separately. Both
 boundaries are recorded in the final-evaluation limitations and prevent broader
 formal or estimator claims.
 
-## Claim audit
+## Initial claim audit (historical snapshot)
 
 - RL did not demonstrate superiority: only P succeeded, 6/1,680 total.
 - Covariance input did not improve the paired terminal-error metric: B-minus-P
@@ -68,7 +72,7 @@ formal or estimator claims.
 - S14 is a bounded modeled counterexample, not a flight-safety guarantee.
 - Bennett visuals and S16 integration are not substituted for S0-S13 research data.
 
-## Reproduction decision
+## Initial reproduction decision (historical snapshot)
 
 Phases 0-9, 13-14, 18-19 are substantially evidenced within their stated
 boundaries. Phases 10-12, 20, and 21 remain failed or partial until the hard
@@ -88,3 +92,30 @@ do not override the failed research-contract criteria.
 After that review, the bundled Isaac smoke launcher also returned `SMOKE_PASS`
 (120 steps; asset loaded; force applied; readable initial/final positions). This
 confirms simulator launchability only and is not full-mission acceptance.
+
+## Repair follow-up (2026-08-31)
+
+The hard Phase 21 findings were rerun rather than relabeled:
+
+- The canonical repaired matrix completed all 1,680 rows (C/P/B/BS × S0-S13 ×
+  seeds 29-58). The matrix manifest now inventories 8,402 files; a byte-level
+  recheck found zero mismatches.
+- The matrix uses the integrated bounded diagonal EKF path and records the
+  explicit P1-P8 residual safety definition. Generated mission-success rates
+  were C=0.812, P=0.002, B=0.000, BS=0.000; residual safety-violation rates
+  were C=0.712, P=0.931, B=0.686, BS=0.076.
+- The exact-commit information rerun contains 60 controls and 120 algorithm
+  rows and shares the matrix commit/source hashes.
+- Publication regeneration returned `COMPLETE_FINAL_EVIDENCE`; all 56 output
+  hashes validate, and the generated tables contain median/std/min/max fields
+  with Wilson intervals for binary rates.
+- The clean headless Bennett run `phase22_clean_headless` records commit
+  `2cb1d84`, `git_dirty=false`, all 12 acceptance predicates true, five route
+  points, four findings, zero collisions, covariance growth, weather force,
+  shield intervention, RTL, LAND, and final FSM state `COMPLETE`.
+
+The overall release gate remains **FAIL** rather than complete: P/B/BS do not
+demonstrate mission autonomy, the windowed visual rerun crashes in the host
+CUDA/PhysX shim before a receipt, and the professional visual/UI gate therefore
+remains unproven. These are negative or external-boundary findings, not hidden
+success claims.

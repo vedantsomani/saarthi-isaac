@@ -16,11 +16,14 @@ strict claim boundaries:
 - The complete fixed-size C11 P1–P8 monitor/shield matches Python over 10,000 host
   steps; host DLL size/latency are not MCU resource or WCET measurements.
 - The Phase 20 single-drone Kit demo physically flies the five-point Bennett
-  inspection story, displays the PRAHARI dashboard, demonstrates denial,
-  uncertainty, flow, weather, shield containment, return, landing, and `COMPLETE`.
+  inspection story, demonstrates denial, uncertainty, flow, weather, shield
+  containment, return, landing, and `COMPLETE`; the clean headless rerun records
+  all predicates with `git_dirty=false`. The clean windowed retry is separately
+  blocked by the host PhysX CUDA shim before receipt.
 
-The final windowed acceptance used 4,485 MiB peak GPU memory on the validated
-8 GB laptop GPU and passed all mission predicates. Exact commands, measurements,
+The historical windowed acceptance used 4,485 MiB peak GPU memory on the
+validated 8 GB laptop GPU and passed its mission predicates. The clean headless
+acceptance is the current reproducibility artifact. Exact commands, measurements,
 artifacts, and visualization limitations are in `PROFESSOR_DEMO.md` and
 `PRAHARI_STATUS.md`. Generated simulator logs, screenshots, reports, caches, and
 models remain ignored by Git.
