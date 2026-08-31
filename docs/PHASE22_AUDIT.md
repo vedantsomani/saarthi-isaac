@@ -109,6 +109,9 @@ The hard Phase 21 findings were rerun rather than relabeled:
 - Publication regeneration returned `COMPLETE_FINAL_EVIDENCE`; all 56 output
   hashes validate, and the generated tables contain median/std/min/max fields
   with Wilson intervals for binary rates.
+- A second clean publication regeneration at
+  `logs/final_evaluation/final_repaired_clean_s16_postaudit` matched all 56
+  output hashes byte-for-byte and independently revalidated them.
 - The clean headless Bennett run `phase22_clean_headless` records commit
   `2cb1d84`, `git_dirty=false`, all 12 acceptance predicates true, five route
   points, four findings, zero collisions, covariance growth, weather force,
