@@ -98,7 +98,10 @@ growth, 0.217487 m estimator RMSE, 0.374231 m final position error, and 0.042560
 maximum physical weather force. Its manifest records `git_dirty=false`. The
 separate clean windowed retry `phase22_clean_acceptance` crashed in the host
 PhysX CUDA shim before writing a completion receipt and is not counted as a
-passing visual run.
+passing visual run. A bounded CPU/performance retry (`phase22_clean_acceptance_cpu`)
+completed the mission and wrote four viewport images, but Kit again terminated
+before the launcher receipt; those images are viewport-only and do not show the
+dashboard, so this also does not satisfy the professional visual/UI gate.
 
 ## Claim boundaries
 

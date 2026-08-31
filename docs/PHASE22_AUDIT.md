@@ -138,5 +138,7 @@ hardware/limitations claims say clean headless integration, not windowed or
 visual acceptance, and that Phase 20 is explicitly partial/blocked external.
 
 The overall PRAHARI v1.0 release remains **FAILED / BLOCKED_EXTERNAL** solely
-for the clean windowed professional visual/UI gate: the retry still has no
-summary, manifest, or completion receipt after the host PhysX CUDA-shim crash.
+for the clean windowed professional visual/UI gate. A bounded CPU/performance
+retry completed the mission and produced viewport images, but Kit still had no
+launcher completion receipt at shutdown and the images contain no dashboard/UI;
+the required professional visual evidence is therefore still absent.
