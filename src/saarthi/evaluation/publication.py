@@ -522,10 +522,10 @@ def _ablation_table(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _hardware_table(evidence: FinalEvidence, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     professor = evidence.professor_summary
     return [
-        {"scope": "S16 windowed Isaac acceptance", "metric": "GPU", "value": professor["gpu"], "unit": "model", "claim_boundary": "measured host"},
-        {"scope": "S16 windowed Isaac acceptance", "metric": "peak GPU memory", "value": professor["peak_gpu_memory_mib"], "unit": "MiB", "claim_boundary": "nvidia-smi whole GPU"},
-        {"scope": "S16 windowed Isaac acceptance", "metric": "peak GPU utilization", "value": professor["peak_gpu_utilization_percent"], "unit": "%", "claim_boundary": "nvidia-smi sample"},
-        {"scope": "S16 windowed Isaac acceptance", "metric": "wall time", "value": professor["wall_time_s"], "unit": "s", "claim_boundary": "single run"},
+        {"scope": "S16 clean headless Isaac integration", "metric": "GPU", "value": professor["gpu"], "unit": "model", "claim_boundary": "measured host"},
+        {"scope": "S16 clean headless Isaac integration", "metric": "peak GPU memory", "value": professor["peak_gpu_memory_mib"], "unit": "MiB", "claim_boundary": "nvidia-smi whole GPU"},
+        {"scope": "S16 clean headless Isaac integration", "metric": "peak GPU utilization", "value": professor["peak_gpu_utilization_percent"], "unit": "%", "claim_boundary": "nvidia-smi sample"},
+        {"scope": "S16 clean headless Isaac integration", "metric": "wall time", "value": professor["wall_time_s"], "unit": "s", "claim_boundary": "single run"},
         {"scope": "S0-S13 Kit-free matrix", "metric": "mean simulation FPS", "value": mean(_numeric(row["sim_FPS"], "sim_FPS") for row in rows), "unit": "steps/s", "claim_boundary": "CPU lightweight core"},
         {"scope": "S0-S13 Kit-free matrix", "metric": "median policy/planner latency", "value": median(_numeric(row["inference_latency"], "inference_latency") for row in rows), "unit": "µs", "claim_boundary": "host process timing"},
         {"scope": "S0-S13 Kit-free matrix", "metric": "median shield latency (BS)", "value": median(_numeric(row["shield_latency"], "shield_latency") for row in rows if row["algorithm"] == "BS"), "unit": "µs", "claim_boundary": "host Python; not MCU WCET"},
@@ -579,7 +579,7 @@ def _limitations(evidence: FinalEvidence, algorithm_rows: list[dict[str, Any]]) 
     limitations = [
         ("L1", "S0-S13 use the Kit-free Phase 8 core, not PhysX or the Bennett world.", "Do not generalize lightweight-core rates to physical flight."),
         ("L2", "P and B each use one trained checkpoint/seed; environment seeds vary, training seeds do not.", "Policy-training uncertainty is not estimated."),
-        ("L3", "The S16 visual acceptance is one deterministic single-drone mission.", "It demonstrates integration, not population-level reliability."),
+        ("L3", "The S16 clean headless integration is one deterministic single-drone mission; the separate windowed visual gate is blocked.", "It demonstrates integration, not population-level reliability or professional visual/UI acceptance."),
         ("L4", "S12 combines featureless texture, denial, degraded flow, and gust.", "Its texture point is explicitly confounded."),
         ("L5", "The S14 proof obligation is a finite constant-velocity abstraction.", "It is not continuous-dynamics or perception soundness proof."),
         ("L6", "HIL has only mock/UDP transport evidence and embedded timing is host-side.", "No real Saarthi H7 or MCU WCET claim."),

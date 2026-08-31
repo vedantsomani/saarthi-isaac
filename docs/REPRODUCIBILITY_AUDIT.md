@@ -8,7 +8,7 @@ loader-accepted. The remaining external blocker is the host CUDA/PhysX shim,
 which crashes the windowed visual rerun before its completion receipt.
 
 The final research evidence is loader-accepted from matrix commit `2b56bff`,
-with publication bundle `logs/final_evaluation/final_repaired_clean_s16`. The
+with claim-clean publication bundle `logs/final_evaluation/final_repaired_claimclean_postaudit`. The
 complete pure gate was 410 passed and one Isaac-marked test deselected; the
 matrix manifest independently verified 8,402/8,402 input hashes and the
 publication manifest verified 56/56 output hashes. Generated logs and

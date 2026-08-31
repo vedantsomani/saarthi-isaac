@@ -92,9 +92,9 @@ maximum physical weather force was 0.03526 N. Peak windowed VRAM was 4,485 MiB,
 below the 7,168 MiB target.
 
 The current clean headless run is `phase22_clean_headless`. It reached `COMPLETE`
-after 157.22 simulated seconds with 5/5 route points, four findings, zero
+after 161.22 simulated seconds with 5/5 route points, four findings, zero
 collisions/safety violations, one `MODIFY` intervention, 0.608894 m² covariance
-growth, 0.217487 m estimator RMSE, 0.374231 m final position error, and 0.044256 N
+growth, 0.217487 m estimator RMSE, 0.374231 m final position error, and 0.042560 N
 maximum physical weather force. Its manifest records `git_dirty=false`. The
 separate clean windowed retry `phase22_clean_acceptance` crashed in the host
 PhysX CUDA shim before writing a completion receipt and is not counted as a

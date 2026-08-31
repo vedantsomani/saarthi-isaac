@@ -13,12 +13,12 @@ not convert missing evidence into a pass.
 | Matched final matrix | `logs/experiments/final_repaired_2b56bff/batch_manifest.json`, 1,680 artifacts, clean evidence commit `2b56bff` | PASS (repaired) |
 | Information experiment | `information_matrix_final_exact_lf_2b56bff.json`, 60 control + 120 algorithm trials, final tier | PASS (paired commit) |
 | Fail-closed publication loader | `scripts/final_evaluation.py` returned `COMPLETE_FINAL_EVIDENCE` on repaired inputs | PASS |
-| Publication outputs | `final_repaired_clean_s16/output_manifest.json`: 16 SVG, 16 PNG, 16 source CSV, 7 tables, report; 56/56 hashes valid | PASS |
+| Publication outputs | claim-clean regenerated bundle `final_repaired_claimclean_postaudit/output_manifest.json`: 16 SVG, 16 PNG, 16 source CSV, 7 tables, report; 56/56 hashes valid | PASS |
 | Plot inspection | Representative figures 02, 03, 07, 08, 09, 11, 13, 16 rendered and visually read; Figure 7 numeric ordering regression tested | PASS |
 | S14 counterexample | matched finite abstraction: shielded modeled collision steps 0, unshielded 4 | PASS (bounded) |
 | S15 inspection | 3 targets, precision 0.75, recall 1.0, mean geotag error 0.24037 m | PASS (evaluation-only) |
 | S16 Bennett mission | all 12 recorded acceptance booleans true; 4 findings; zero collision/safety violations | PASS (clean headless run) |
-| Clean main checkout | Main checkout is clean at `2cb1d84`; repaired matrix/publication commits are ancestors | PASS |
+| Clean main checkout | Main checkout is clean after the post-repair documentation updates; repaired matrix/publication commits are ancestors | PASS |
 | Windowed visual rerun | Clean windowed launch crashed in Isaac PhysX CUDA shim before receipt; headless mission completed | BLOCKED_EXTERNAL (visualizer only) |
 
 ## Historical hard findings from the initial review
@@ -109,9 +109,11 @@ The hard Phase 21 findings were rerun rather than relabeled:
 - Publication regeneration returned `COMPLETE_FINAL_EVIDENCE`; all 56 output
   hashes validate, and the generated tables contain median/std/min/max fields
   with Wilson intervals for binary rates.
-- A second clean publication regeneration at
-  `logs/final_evaluation/final_repaired_clean_s16_postaudit` matched all 56
-  output hashes byte-for-byte and independently revalidated them.
+- A second claim-clean publication regeneration at
+  `logs/final_evaluation/final_repaired_claimclean_postaudit` matched all 56
+  output hashes byte-for-byte and independently revalidated them. The hardware
+  table and limitations now identify S16 as clean headless integration; they do
+  not label it as windowed or visual acceptance.
 - The clean headless Bennett run `phase22_clean_headless` records commit
   `2cb1d84`, `git_dirty=false`, all 12 acceptance predicates true, five route
   points, four findings, zero collisions, covariance growth, weather force,

@@ -3,7 +3,7 @@
 ## Claim status
 
 The repaired implementation now has a generated, loader-accepted 30-seed matrix
-and publication bundle at `logs/final_evaluation/final_repaired_clean_s16`.
+and claim-clean publication bundle at `logs/final_evaluation/final_repaired_claimclean_postaudit`.
 The matrix contains 1,680 S0-S13 trials, uses the integrated bounded EKF belief
 state, records symmetric P1-P8 candidate/residual safety metrics, and binds
 8,402 per-run artifacts by SHA-256. The publication bundle contains 56 outputs;
@@ -88,7 +88,7 @@ launcher:
   --counterexample-directory logs\phase3_counterexample `
   --inspection-report logs\professor_demo\phase22_clean_headless\inspection_report.json `
   --professor-summary logs\professor_demo\phase22_clean_headless\summary.json `
-  --output logs\final_evaluation\final_repaired_clean_s16
+  --output logs\final_evaluation\final_repaired_claimclean
 ```
 
 All output paths are immutable. Select a new run ID rather than overwriting an
@@ -138,6 +138,6 @@ integration run passed all recorded acceptance predicates with `git_dirty=false`
 `output_manifest.json` records hashes for all 56 generated outputs. Tables include
 median/std/min/max fields and Wilson intervals for binary rates. The historical
 surrogate findings remain in the audit record, but are not mixed into the repaired
-result. A second clean regeneration at
-`logs/final_evaluation/final_repaired_clean_s16_postaudit` produced the same 56
+result. A second claim-clean regeneration at
+`logs/final_evaluation/final_repaired_claimclean_postaudit` produced the same 56
 output hashes byte-for-byte and independently revalidated every output hash.
