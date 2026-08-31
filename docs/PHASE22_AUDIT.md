@@ -124,3 +124,19 @@ demonstrate mission autonomy, the windowed visual rerun crashes in the host
 CUDA/PhysX shim before a receipt, and the professional visual/UI gate therefore
 remains unproven. These are negative or external-boundary findings, not hidden
 success claims.
+
+## Final post-repair read-only audit (2026-09-01)
+
+The independent follow-up audit rechecked the claim-clean publication generator,
+both regenerated bundles, all input/output hashes, S16 measurements and docs,
+the pure regression gate, and Git provenance. It returned **PASS** for the
+Phase 21 evidence/publication criteria: both claim-clean bundles are
+`COMPLETE_FINAL_EVIDENCE` with 16 figures, seven tables, 56/56 valid and
+byte-identical output hashes; the retained matrix has 1,680 trials and valid
+input bindings; and the source tree is clean. It also confirmed that the
+hardware/limitations claims say clean headless integration, not windowed or
+visual acceptance, and that Phase 20 is explicitly partial/blocked external.
+
+The overall PRAHARI v1.0 release remains **FAILED / BLOCKED_EXTERNAL** solely
+for the clean windowed professional visual/UI gate: the retry still has no
+summary, manifest, or completion receipt after the host PhysX CUDA-shim crash.
