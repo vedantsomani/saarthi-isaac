@@ -25,7 +25,7 @@ echo [ERROR] Unknown stage: %STAGE%
 goto :usage
 
 :pure
-"%ISAACSIM_PATH%\kit\python\python.exe" -m pytest -q "%PROJECT_ROOT%\tests" -m "not isaacsim"
+"%ISAACSIM_PATH%\kit\python\python.exe" -m pytest -q "%PROJECT_ROOT%\tests" -m "not isaacsim" -p no:cacheprovider --basetemp "%PROJECT_ROOT%\logs\pytest_regression"
 exit /b %ERRORLEVEL%
 
 :smoke
@@ -37,7 +37,7 @@ exit /b %ERRORLEVEL%
 exit /b %ERRORLEVEL%
 
 :all
-"%ISAACSIM_PATH%\kit\python\python.exe" -m pytest -q "%PROJECT_ROOT%\tests" -m "not isaacsim"
+"%ISAACSIM_PATH%\kit\python\python.exe" -m pytest -q "%PROJECT_ROOT%\tests" -m "not isaacsim" -p no:cacheprovider --basetemp "%PROJECT_ROOT%\logs\pytest_regression"
 if errorlevel 1 exit /b %ERRORLEVEL%
 "%ISAACSIM_PATH%\kit\python\python.exe" "%PROJECT_ROOT%\scripts\smoke_test.py" --viz none
 if errorlevel 1 exit /b %ERRORLEVEL%
