@@ -337,10 +337,19 @@ def _capture_desktop_window(path: Path) -> bool:
         # this short because Kit's app pump also advances its live timeline.
         _pump_kit_frames_without_physics(8)
         time.sleep(0.20)
-        image = ImageGrab.grab(
-            bbox=(rect.left, rect.top, rect.right, rect.bottom),
-            all_screens=True,
-        )
+        # Prefer a window-targeted grab so an unrelated always-on-top desktop
+        # window cannot occlude the Isaac evidence.  Pillow's Win32 backend may
+        # reject a protected/elevated target; retain the visible-bounds fallback
+        # for ordinary desktop capture on those hosts.
+        try:
+            image = ImageGrab.grab(window=hwnd)
+            if image.width < 800 or image.height < 500:
+                raise OSError("window-targeted capture returned a tiny image")
+        except (OSError, TypeError, ValueError):
+            image = ImageGrab.grab(
+                bbox=(rect.left, rect.top, rect.right, rect.bottom),
+                all_screens=True,
+            )
         image.save(path)
         return path.is_file()
     except (ImportError, OSError, AttributeError, TypeError, ValueError):
