@@ -90,19 +90,27 @@ class PrahariWorld:
 
     def _spawn_campus(self, features: Iterable[CampusFeature]) -> None:
         sim_utils.create_prim("/World/PRAHARI", "Xform")
-        ground = sim_utils.CuboidCfg(
-            size=(520.0, 360.0, 0.20),
-            collision_props=sim_utils.CollisionPropertiesCfg(),
-            visual_material=sim_utils.PreviewSurfaceCfg(
-                diffuse_color=(0.24, 0.29, 0.24), roughness=0.96,
-            ),
+        ground = sim_utils.GroundPlaneCfg(
+            color=(0.31, 0.34, 0.29),
             physics_material=sim_utils.RigidBodyMaterialCfg(
                 static_friction=1.0,
                 dynamic_friction=0.82,
                 restitution=0.0,
             ),
         )
-        ground.func("/World/PRAHARI/Ground", ground, translation=(0.0, 0.0, -0.10))
+        ground.func("/World/PRAHARI/Ground", ground)
+        site_base = sim_utils.CuboidCfg(
+            size=(520.0, 360.0, 0.12),
+            visual_material=sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.19, 0.24, 0.20),
+                roughness=0.96,
+            ),
+        )
+        site_base.func(
+            "/World/PRAHARI/Campus/SiteBase",
+            site_base,
+            translation=(0.0, 0.0, -0.07),
+        )
         dome = sim_utils.DomeLightCfg(
             intensity=820.0,
             color=(0.70, 0.82, 1.0),
