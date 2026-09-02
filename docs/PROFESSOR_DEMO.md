@@ -52,12 +52,17 @@ clean shutdown. Its JSON says `SIMULATOR_SMOKE_ONLY` and
 
 ## Visible story and evidence
 
-The window shows one official Isaac Lab Crazyflie at physical scale, daylight,
-materials, OSM-boundary-derived approximate campus masses, an inspection path,
-maintenance pavilion, solar assets, a utility mast, route beacons, and a close
-follow camera. The dashboard reports FSM/mode/armed state, position and target,
-route progress, GNSS state, covariance, estimator health, flow quality, shield
-decision/count, replay/live weather, wind/gust, findings, and status.
+The window shows one official Isaac Lab Crazyflie at physical scale in a polished,
+lightweight Bennett presentation environment. The locally generated scene combines
+OSM-boundary-derived approximate building masses with rooflines, glass bands,
+facade fins, landscaped trees and shrubs, a paved road with curbs and lane markings,
+a launch plaza and portal, benches and streetlights, a detailed maintenance
+pavilion, solar arrays, a utility mast, illuminated route guides, and a cinematic
+follow camera. Warm key light, cool fill light, and restrained emissive accents keep
+the route legible without external texture packs or asset downloads. The dashboard
+reports FSM/mode/armed state, position and target, route progress, GNSS state,
+covariance, estimator health, flow quality, shield decision/count, replay/live
+weather, wind/gust, findings, and status.
 
 The story includes a 16 s measurement-boundary GNSS denial, changing flow quality,
 physical drag and gust force, and one controlled unsafe AUTO proposal. The shield
@@ -108,8 +113,10 @@ it is the reproducibility fallback when a GPU host is operated headlessly.
 
 - The Bennett provider uses the official local OSM campus boundary, but building
   masses are hand-aligned approximations, not surveyed/georeferenced structures.
-- Inspection props are lightweight visual context and do not claim asset-level
-  reconstruction. No Cesium/photogrammetry credentials were available.
+- Architecture, landscaping, road furniture, and inspection props are lightweight
+  procedural visual context. They do not claim asset-level photogrammetric fidelity
+  and are deliberately non-colliding except for the existing building proxies and
+  local ground surface. No Cesium/photogrammetry credentials were available.
 - Replay weather is the deterministic default. `--weather configured` and
   `--weather live` are available; live service failure falls back honestly.
 - The detector consumes deterministic typed synthetic evidence for known anomaly

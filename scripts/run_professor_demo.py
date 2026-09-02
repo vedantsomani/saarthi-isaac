@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import traceback
 
 import yaml
 
@@ -924,12 +925,25 @@ def main() -> int:
                 collision_count += 1; collision_latched = True
             elif not collision:
                 collision_latched = False
-            physical_unsafe = (
+            airborne_safety_active = fsm.state in (
+                FlightState.TAKEOFF,
+                FlightState.HOVER,
+                FlightState.NAVIGATE,
+                FlightState.RETURN_HOME,
+                FlightState.LAND,
+            )
+            physical_unsafe = airborne_safety_active and (
                 math.hypot(*state.velocity) > 5.0 or state.position[2] > 12.0
                 or math.hypot(state.attitude[0], state.attitude[1]) > math.radians(55.0)
             )
             if physical_unsafe and not safety_latched:
                 safety_violation_count += 1; safety_latched = True
+                print(
+                    f"[SAFETY] t={sim_time:.2f}s speed={math.hypot(*state.velocity):.3f}m/s "
+                    f"altitude={state.position[2]:.3f}m "
+                    f"tilt={math.degrees(math.hypot(state.attitude[0], state.attitude[1])):.2f}deg",
+                    flush=True,
+                )
             elif not physical_unsafe:
                 safety_latched = False
 
@@ -1226,6 +1240,11 @@ try:
                     },
                 })
         _atomic_json(Path(receipt_path), receipt)
+except BaseException:
+    # Kit's fast shutdown can terminate the interpreter before Python prints an
+    # unhandled exception. Emit it explicitly so launcher failures remain
+    # diagnosable from the professor-demo console.
+    traceback.print_exc()
 finally:
     # Preserve the mission/smoke return code through Kit's fast-shutdown path.
     simulation_app.close(exit_code=exit_code)

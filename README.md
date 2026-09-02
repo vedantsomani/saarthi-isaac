@@ -167,6 +167,12 @@ safety violations while peaking at 4,450 MiB VRAM. The four PNGs are native Kit-
 captures; each includes the dashboard and the real Kit renderer frame in the labeled
 evidence panel.
 
+The Bennett presentation world is built entirely from lightweight local primitives:
+layered modern building facades, rooflines, a marked campus road, launch plaza,
+landscaping, street furniture, upgraded inspection equipment, illuminated route
+guides, and cinematic warm/cool lighting. This keeps the professor demo attractive
+and self-contained while preserving the single-drone 8 GB laptop-GPU target.
+
 Artifacts are written beneath an ignored per-run directory:
 
 ```text
