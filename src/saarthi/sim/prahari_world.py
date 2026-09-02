@@ -39,6 +39,8 @@ class PrahariWorld:
             )
         )
         self._spawn_inspection_props()
+        self._spawn_landscape()
+        self._spawn_street_furniture()
         robot_cfg = CRAZYFLIE_CFG.replace(prim_path="/World/PRAHARI/Crazyflie")
         robot_cfg.init_state.pos = (-10.0, -135.0, 0.15)
         robot_cfg.spawn.func(
@@ -69,31 +71,62 @@ class PrahariWorld:
         half = math.radians(yaw_deg) * 0.5
         return (math.cos(half), 0.0, 0.0, math.sin(half))
 
+    @staticmethod
+    def _local_to_world(
+        center: Vector3,
+        local_x_m: float,
+        local_y_m: float,
+        local_z_m: float,
+        yaw_deg: float,
+    ) -> Vector3:
+        """Transform a feature-local point into the ENU presentation frame."""
+
+        yaw = math.radians(yaw_deg)
+        return (
+            center[0] + math.cos(yaw) * local_x_m - math.sin(yaw) * local_y_m,
+            center[1] + math.sin(yaw) * local_x_m + math.cos(yaw) * local_y_m,
+            center[2] + local_z_m,
+        )
+
     def _spawn_campus(self, features: Iterable[CampusFeature]) -> None:
         sim_utils.create_prim("/World/PRAHARI", "Xform")
-        ground = sim_utils.GroundPlaneCfg(
-            color=(0.31, 0.34, 0.29),
+        ground = sim_utils.CuboidCfg(
+            size=(520.0, 360.0, 0.20),
+            collision_props=sim_utils.CollisionPropertiesCfg(),
+            visual_material=sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.24, 0.29, 0.24), roughness=0.96,
+            ),
             physics_material=sim_utils.RigidBodyMaterialCfg(
                 static_friction=1.0,
                 dynamic_friction=0.82,
                 restitution=0.0,
             ),
         )
-        ground.func("/World/PRAHARI/Ground", ground)
+        ground.func("/World/PRAHARI/Ground", ground, translation=(0.0, 0.0, -0.10))
         dome = sim_utils.DomeLightCfg(
-            intensity=950.0,
-            color=(0.72, 0.82, 1.0),
+            intensity=820.0,
+            color=(0.70, 0.82, 1.0),
         )
         dome.func("/World/PRAHARI/Sky", dome)
         sun = sim_utils.DistantLightCfg(
-            intensity=3100.0,
-            color=(1.0, 0.91, 0.74),
-            angle=0.7,
+            intensity=3900.0,
+            color=(1.0, 0.88, 0.68),
+            angle=0.45,
         )
         sun.func(
             "/World/PRAHARI/Sun",
             sun,
             rotation=(38.0, -24.0, -32.0),
+        )
+        fill = sim_utils.DistantLightCfg(
+            intensity=520.0,
+            color=(0.45, 0.62, 0.92),
+            angle=1.8,
+        )
+        fill.func(
+            "/World/PRAHARI/FillLight",
+            fill,
+            rotation=(-32.0, 18.0, 145.0),
         )
 
         for feature in features:
@@ -109,6 +142,51 @@ class PrahariWorld:
                 cfg,
                 translation=feature.center_enu_m,
                 orientation=self._yaw_quaternion(feature.yaw_deg),
+            )
+
+        self._spawn_building_details(features)
+
+        # A broad road deck, curbs, and lane dashes give the OSM boundary a
+        # readable campus circulation spine without adding physics geometry.
+        road_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.07, 0.09, 0.12), roughness=0.92,
+        )
+        curb_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.55, 0.58, 0.57), roughness=0.68,
+        )
+        lane_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.96, 0.78, 0.24), emissive_color=(0.12, 0.07, 0.01),
+            roughness=0.46,
+        )
+        road_deck = sim_utils.CuboidCfg(
+            size=(420.0, 10.5, 0.06), visual_material=road_material,
+        )
+        road_deck.func(
+            "/World/PRAHARI/Campus/MainRoadDeck", road_deck,
+            translation=(15.0, -5.0, 0.15), orientation=self._yaw_quaternion(-18.0),
+        )
+        for side in (-1.0, 1.0):
+            curb_label = "North" if side > 0 else "South"
+            curb = sim_utils.CuboidCfg(
+                size=(420.0, 0.34, 0.10), visual_material=curb_material,
+            )
+            curb.func(
+                f"/World/PRAHARI/Campus/MainRoadCurb{curb_label}",
+                curb,
+                translation=self._local_to_world((15.0, -5.0, 0.0), 0.0, side * 5.55, 0.22, -18.0),
+                orientation=self._yaw_quaternion(-18.0),
+            )
+        for index in range(15):
+            dash = sim_utils.CuboidCfg(
+                size=(9.0, 0.18, 0.035), visual_material=lane_material,
+            )
+            dash.func(
+                f"/World/PRAHARI/Campus/MainRoadLaneDash{index:02d}",
+                dash,
+                translation=self._local_to_world(
+                    (15.0, -5.0, 0.0), -182.0 + index * 26.0, 0.0, 0.255, -18.0,
+                ),
+                orientation=self._yaw_quaternion(-18.0),
             )
 
         # Sparse facade bands add scale cues without textures or external assets.
@@ -140,7 +218,7 @@ class PrahariWorld:
         marker.func(
             "/World/PRAHARI/Campus/launch_marker",
             marker,
-            translation=(-10.0, -135.0, 0.10),
+            translation=(-10.0, -135.0, 0.25),
         )
         wind_arrow = sim_utils.CuboidCfg(
             size=(5.0, 0.22, 0.22),
@@ -156,6 +234,260 @@ class PrahariWorld:
             orientation=self._yaw_quaternion(80.0),
         )
 
+        # A presentation plaza makes the takeoff location feel intentional and
+        # gives the camera a high-contrast foreground at the beginning of the story.
+        plaza_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.25, 0.29, 0.32), roughness=0.78, metallic=0.08,
+        )
+        plaza = sim_utils.CuboidCfg(
+            size=(25.0, 25.0, 0.08), visual_material=plaza_material,
+        )
+        plaza.func(
+            "/World/PRAHARI/Campus/LaunchPlaza", plaza,
+            translation=(-10.0, -135.0, 0.18),
+        )
+        plaza_inlay = sim_utils.CylinderCfg(
+            radius=7.9, height=0.04,
+            visual_material=sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.04, 0.22, 0.32), emissive_color=(0.0, 0.025, 0.05),
+                roughness=0.40,
+            ),
+        )
+        plaza_inlay.func(
+            "/World/PRAHARI/Campus/LaunchPlazaInlay", plaza_inlay,
+            translation=(-10.0, -135.0, 0.24),
+        )
+
+    def _spawn_building_details(self, features: Iterable[CampusFeature]) -> None:
+        """Add low-poly architectural detail while retaining the proxy masses."""
+
+        roof_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.07, 0.12, 0.17), metallic=0.16, roughness=0.38,
+        )
+        glass_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.04, 0.19, 0.30), emissive_color=(0.0, 0.018, 0.035),
+            metallic=0.30, roughness=0.20,
+        )
+        accent_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.92, 0.48, 0.10), emissive_color=(0.035, 0.012, 0.0),
+            metallic=0.10, roughness=0.40,
+        )
+        for feature in features:
+            if feature.kind != "building":
+                continue
+            sx, sy, sz = feature.size_enu_m
+            cx, cy, cz = feature.center_enu_m
+            roof = sim_utils.CuboidCfg(
+                size=(sx + 1.4, sy + 1.4, 0.30), visual_material=roof_material,
+            )
+            roof.func(
+                f"/World/PRAHARI/Architecture/{feature.feature_id}_roof", roof,
+                translation=(cx, cy, cz + sz * 0.5 + 0.16),
+                orientation=self._yaw_quaternion(feature.yaw_deg),
+            )
+            for band_index, height_fraction in enumerate((0.25, 0.50, 0.75), start=1):
+                band = sim_utils.CuboidCfg(
+                    size=(sx * 0.84, 0.11, 1.05), visual_material=glass_material,
+                )
+                band.func(
+                    f"/World/PRAHARI/Architecture/{feature.feature_id}_glass_{band_index}",
+                    band,
+                    translation=self._local_to_world(
+                        feature.center_enu_m, 0.0, sy * 0.5 + 0.08,
+                        -sz * 0.5 + sz * height_fraction, feature.yaw_deg,
+                    ),
+                    orientation=self._yaw_quaternion(feature.yaw_deg),
+                )
+            for fin_index, fraction in enumerate((-0.34, 0.0, 0.34), start=1):
+                fin = sim_utils.CuboidCfg(
+                    size=(0.34, 0.16, sz * 0.86), visual_material=accent_material,
+                )
+                fin.func(
+                    f"/World/PRAHARI/Architecture/{feature.feature_id}_fin_{fin_index}",
+                    fin,
+                    translation=self._local_to_world(
+                        feature.center_enu_m, sx * fraction, sy * 0.5 + 0.16, 0.0,
+                        feature.yaw_deg,
+                    ),
+                    orientation=self._yaw_quaternion(feature.yaw_deg),
+                )
+
+    def _spawn_landscape(self) -> None:
+        """Create a sparse, low-poly landscape layer for depth and scale."""
+
+        trunk_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.24, 0.12, 0.06), roughness=0.92,
+        )
+        canopy_materials = (
+            sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.08, 0.28, 0.14), roughness=0.88,
+            ),
+            sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.12, 0.38, 0.18), roughness=0.84,
+            ),
+            sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.18, 0.45, 0.20), roughness=0.82,
+            ),
+        )
+        tree_positions = (
+            (-74.0, -60.0), (-61.0, -78.0), (40.0, -61.0), (56.0, -77.0),
+            (-94.0, -106.0), (32.0, -108.0), (-82.0, 46.0), (76.0, 48.0),
+            (-108.0, 148.0), (82.0, 115.0),
+        )
+        for index, (x_m, y_m) in enumerate(tree_positions):
+            trunk = sim_utils.CylinderCfg(
+                radius=0.16 if index % 3 else 0.20,
+                height=1.8,
+                visual_material=trunk_material,
+            )
+            trunk.func(
+                f"/World/PRAHARI/Landscape/Tree{index:02d}_Trunk",
+                trunk,
+                translation=(x_m, y_m, 0.9),
+            )
+            canopy = sim_utils.ConeCfg(
+                radius=1.55 + 0.16 * (index % 3),
+                height=3.3 + 0.25 * (index % 2),
+                visual_material=canopy_materials[index % len(canopy_materials)],
+            )
+            canopy.func(
+                f"/World/PRAHARI/Landscape/Tree{index:02d}_Canopy",
+                canopy,
+                translation=(x_m, y_m, 2.65),
+            )
+            crown = sim_utils.SphereCfg(
+                radius=0.72,
+                visual_material=canopy_materials[(index + 1) % len(canopy_materials)],
+            )
+            crown.func(
+                f"/World/PRAHARI/Landscape/Tree{index:02d}_Crown",
+                crown,
+                translation=(x_m, y_m, 3.85),
+            )
+
+        shrub_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.20, 0.48, 0.20), roughness=0.90,
+        )
+        shrub_positions = (
+            (-48.0, -68.0), (-44.0, -68.8), (-40.0, -69.0),
+            (44.0, -70.0), (48.0, -70.4), (52.0, -71.0),
+            (-54.0, 2.0), (-49.0, 1.6), (44.0, 3.0), (49.0, 2.6),
+        )
+        for index, (x_m, y_m) in enumerate(shrub_positions):
+            shrub = sim_utils.SphereCfg(radius=0.48, visual_material=shrub_material)
+            shrub.func(
+                f"/World/PRAHARI/Landscape/Shrub{index:02d}",
+                shrub,
+                translation=(x_m, y_m, 0.46),
+            )
+
+    def _spawn_street_furniture(self) -> None:
+        """Add compact lamps, benches, and an entry sign for visual wayfinding."""
+
+        post_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.10, 0.13, 0.16), metallic=0.50, roughness=0.30,
+        )
+        lamp_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(1.0, 0.72, 0.30),
+            emissive_color=(0.42, 0.16, 0.025),
+            roughness=0.20,
+        )
+        for index, local_x_m in enumerate((-145.0, -95.0, -45.0, 5.0, 55.0, 105.0, 155.0)):
+            for side in (-1.0, 1.0):
+                label = "South" if side < 0.0 else "North"
+                base = self._local_to_world(
+                    (15.0, -5.0, 0.0), local_x_m, side * 7.4, 0.0, -18.0,
+                )
+                pole = sim_utils.CylinderCfg(
+                    radius=0.075, height=4.4, visual_material=post_material,
+                )
+                pole.func(
+                    f"/World/PRAHARI/Furniture/Lamp{index:02d}_{label}_Pole",
+                    pole,
+                    translation=(base[0], base[1], 2.2),
+                )
+                arm = sim_utils.CuboidCfg(
+                    size=(1.0, 0.10, 0.10), visual_material=post_material,
+                )
+                arm.func(
+                    f"/World/PRAHARI/Furniture/Lamp{index:02d}_{label}_Arm",
+                    arm,
+                    translation=self._local_to_world(
+                        (15.0, -5.0, 0.0), local_x_m + 0.40, side * 7.4,
+                        4.35, -18.0,
+                    ),
+                    orientation=self._yaw_quaternion(-18.0),
+                )
+                bulb = sim_utils.SphereCfg(radius=0.19, visual_material=lamp_material)
+                bulb.func(
+                    f"/World/PRAHARI/Furniture/Lamp{index:02d}_{label}_Bulb",
+                    bulb,
+                    translation=self._local_to_world(
+                        (15.0, -5.0, 0.0), local_x_m + 0.85, side * 7.4,
+                        4.32, -18.0,
+                    ),
+                )
+
+        bench_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.32, 0.18, 0.08), roughness=0.62,
+        )
+        bench_support = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.12, 0.15, 0.18), metallic=0.35, roughness=0.35,
+        )
+        for index, (x_m, y_m) in enumerate(((-57.0, -64.0), (46.0, -64.0), (-52.0, 5.0), (48.0, 5.0))):
+            seat = sim_utils.CuboidCfg(
+                size=(2.8, 0.55, 0.16), visual_material=bench_material,
+            )
+            seat.func(
+                f"/World/PRAHARI/Furniture/Bench{index:02d}_Seat",
+                seat,
+                translation=(x_m, y_m, 0.98),
+            )
+            for leg_index, offset_x_m in enumerate((-0.9, 0.9)):
+                leg = sim_utils.CuboidCfg(
+                    size=(0.14, 0.42, 0.92), visual_material=bench_support,
+                )
+                leg.func(
+                    f"/World/PRAHARI/Furniture/Bench{index:02d}_Leg{leg_index}",
+                    leg,
+                    translation=(x_m + offset_x_m, y_m, 0.50),
+                )
+
+        # A compact entry portal anchors the launch plaza without claiming a
+        # surveyed campus gate; all pieces are visual-only.
+        sign_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.05, 0.13, 0.20), metallic=0.22, roughness=0.30,
+        )
+        sign_accent = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.98, 0.58, 0.14), emissive_color=(0.10, 0.025, 0.0),
+            roughness=0.30,
+        )
+        for index, x_m in enumerate((-20.5, 0.5)):
+            column = sim_utils.CuboidCfg(
+                size=(0.70, 0.70, 4.8), visual_material=sign_material,
+            )
+            column.func(
+                f"/World/PRAHARI/Furniture/EntryPortalColumn{index}",
+                column,
+                translation=(x_m, -143.0, 2.4),
+            )
+        header = sim_utils.CuboidCfg(
+            size=(21.0, 0.72, 0.72), visual_material=sign_material,
+        )
+        header.func(
+            "/World/PRAHARI/Furniture/EntryPortalHeader",
+            header,
+            translation=(-10.0, -143.0, 4.78),
+        )
+        sign_strip = sim_utils.CuboidCfg(
+            size=(17.0, 0.08, 0.12), visual_material=sign_accent,
+        )
+        sign_strip.func(
+            "/World/PRAHARI/Furniture/EntryPortalAccent",
+            sign_strip,
+            translation=(-10.0, -143.38, 4.78),
+        )
+
     @staticmethod
     def _spawn_route_markers(points: Iterable[Vector3]) -> None:
         colors = (
@@ -165,11 +497,38 @@ class PrahariWorld:
             (1.0, 0.75, 0.05),
         )
         for index, point in enumerate(points, start=1):
-            marker = sim_utils.SphereCfg(
-                radius=0.12,
+            color = colors[(index - 1) % len(colors)]
+            pad = sim_utils.CylinderCfg(
+                radius=0.55,
+                height=0.06,
                 visual_material=sim_utils.PreviewSurfaceCfg(
-                    diffuse_color=colors[(index - 1) % len(colors)],
-                    emissive_color=tuple(0.08 * value for value in colors[(index - 1) % len(colors)]),
+                    diffuse_color=(0.07, 0.10, 0.13), metallic=0.22, roughness=0.36,
+                ),
+            )
+            pad.func(
+                f"/World/PRAHARI/Inspection/Route{index:02d}_Pad",
+                pad,
+                translation=(point[0], point[1], 0.18),
+            )
+            stem = sim_utils.CylinderCfg(
+                radius=0.035,
+                height=max(0.25, point[2] - 0.30),
+                visual_material=sim_utils.PreviewSurfaceCfg(
+                    diffuse_color=color,
+                    emissive_color=tuple(0.12 * value for value in color),
+                    opacity=0.62,
+                ),
+            )
+            stem.func(
+                f"/World/PRAHARI/Inspection/Route{index:02d}_Stem",
+                stem,
+                translation=(point[0], point[1], point[2] * 0.5),
+            )
+            marker = sim_utils.SphereCfg(
+                radius=0.18,
+                visual_material=sim_utils.PreviewSurfaceCfg(
+                    diffuse_color=color,
+                    emissive_color=tuple(0.10 * value for value in color),
                     opacity=0.88,
                 ),
             )
@@ -189,12 +548,20 @@ class PrahariWorld:
             (15.0, -82.0),
         )
         path_material = sim_utils.PreviewSurfaceCfg(
-            diffuse_color=(0.16, 0.18, 0.20),
-            roughness=0.90,
+            diffuse_color=(0.20, 0.23, 0.26),
+            roughness=0.82,
+            metallic=0.05,
+        )
+        path_edge_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.04, 0.46, 0.58),
+            emissive_color=(0.0, 0.045, 0.07),
+            roughness=0.48,
         )
         for index, (start, end) in enumerate(zip(route_xy, route_xy[1:]), start=1):
             dx, dy = end[0] - start[0], end[1] - start[1]
             length = math.hypot(dx, dy)
+            yaw_deg = math.degrees(math.atan2(dy, dx))
+            center = (0.5 * (start[0] + end[0]), 0.5 * (start[1] + end[1]), 0.0)
             path = sim_utils.CuboidCfg(
                 size=(length, 1.8, 0.035),
                 visual_material=path_material,
@@ -207,8 +574,18 @@ class PrahariWorld:
                     0.5 * (start[1] + end[1]),
                     0.14,
                 ),
-                orientation=self._yaw_quaternion(math.degrees(math.atan2(dy, dx))),
+                orientation=self._yaw_quaternion(yaw_deg),
             )
+            for edge_index, side in enumerate((-1.0, 1.0)):
+                edge = sim_utils.CuboidCfg(
+                    size=(length, 0.075, 0.045), visual_material=path_edge_material,
+                )
+                edge.func(
+                    f"/World/PRAHARI/Inspection/Path{index:02d}_Edge{edge_index}",
+                    edge,
+                    translation=self._local_to_world(center, 0.0, side * 0.84, 0.16, yaw_deg),
+                    orientation=self._yaw_quaternion(yaw_deg),
+                )
 
         # Maintenance pavilion near the thermal inspection stop.
         wall_material = sim_utils.PreviewSurfaceCfg(
@@ -240,6 +617,57 @@ class PrahariWorld:
             translation=(-25.25, -107.27, 2.18),
             orientation=self._yaw_quaternion(18.0),
         )
+        pavilion_roof = sim_utils.CuboidCfg(
+            size=(7.8, 5.8, 0.24),
+            visual_material=sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.08, 0.14, 0.20), metallic=0.24, roughness=0.32,
+            ),
+        )
+        pavilion_roof.func(
+            "/World/PRAHARI/Inspection/MaintenancePavilionRoof",
+            pavilion_roof,
+            translation=(-26.0, -105.0, 3.66),
+            orientation=self._yaw_quaternion(18.0),
+        )
+        pavilion_trim = sim_utils.CuboidCfg(
+            size=(7.1, 0.14, 0.16),
+            visual_material=sim_utils.PreviewSurfaceCfg(
+                diffuse_color=(0.98, 0.55, 0.12), emissive_color=(0.08, 0.018, 0.0),
+                roughness=0.35,
+            ),
+        )
+        pavilion_trim.func(
+            "/World/PRAHARI/Inspection/MaintenancePavilionTrim",
+            pavilion_trim,
+            translation=(-25.25, -107.34, 2.70),
+            orientation=self._yaw_quaternion(18.0),
+        )
+        door_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.03, 0.10, 0.16), metallic=0.22, roughness=0.28,
+        )
+        door = sim_utils.CuboidCfg(size=(1.05, 0.12, 2.12), visual_material=door_material)
+        door.func(
+            "/World/PRAHARI/Inspection/MaintenancePavilionDoor",
+            door,
+            translation=self._local_to_world((-26.0, -105.0, 0.0), 2.0, -2.47, 1.18, 18.0),
+            orientation=self._yaw_quaternion(18.0),
+        )
+        pillar_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.68, 0.54, 0.34), metallic=0.08, roughness=0.58,
+        )
+        for index, (local_x_m, local_y_m) in enumerate(
+            ((-3.0, -2.32), (3.0, -2.32), (-3.0, 2.32), (3.0, 2.32)),
+        ):
+            pillar = sim_utils.CylinderCfg(
+                radius=0.12, height=3.2, visual_material=pillar_material,
+            )
+            pillar.func(
+                f"/World/PRAHARI/Inspection/MaintenancePavilionPillar{index}",
+                pillar,
+                translation=self._local_to_world(
+                    (-26.0, -105.0, 0.0), local_x_m, local_y_m, 1.70, 18.0,
+                ),
+            )
 
         # A compact solar array gives the RGB inspection point a recognizable target.
         panel_material = sim_utils.PreviewSurfaceCfg(
@@ -251,6 +679,12 @@ class PrahariWorld:
             diffuse_color=(0.28, 0.31, 0.34),
             metallic=0.48,
             roughness=0.42,
+        )
+        panel_grid_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.48, 0.60, 0.72),
+            emissive_color=(0.015, 0.025, 0.04),
+            metallic=0.28,
+            roughness=0.30,
         )
         for row in range(2):
             for column in range(3):
@@ -264,6 +698,29 @@ class PrahariWorld:
                     f"/World/PRAHARI/Inspection/SolarPanel_{row}_{column}",
                     panel,
                     translation=(x_m, y_m, 1.02),
+                    orientation=self._yaw_quaternion(-8.0),
+                )
+                for grid_index, local_x_m in enumerate((-1.15, 0.0, 1.15)):
+                    grid_line = sim_utils.CuboidCfg(
+                        size=(0.035, 1.52, 0.025), visual_material=panel_grid_material,
+                    )
+                    grid_line.func(
+                        f"/World/PRAHARI/Inspection/SolarGridV_{row}_{column}_{grid_index}",
+                        grid_line,
+                        translation=self._local_to_world(
+                            (x_m, y_m, 0.0), local_x_m, 0.0, 1.085, -8.0,
+                        ),
+                        orientation=self._yaw_quaternion(-8.0),
+                    )
+                grid_line = sim_utils.CuboidCfg(
+                    size=(3.52, 0.035, 0.025), visual_material=panel_grid_material,
+                )
+                grid_line.func(
+                    f"/World/PRAHARI/Inspection/SolarGridH_{row}_{column}",
+                    grid_line,
+                    translation=self._local_to_world(
+                        (x_m, y_m, 0.0), 0.0, 0.0, 1.085, -8.0,
+                    ),
                     orientation=self._yaw_quaternion(-8.0),
                 )
                 post = sim_utils.CylinderCfg(
@@ -305,14 +762,35 @@ class PrahariWorld:
             mast_cap,
             translation=(20.0, -78.0, 5.72),
         )
+        mast_arm = sim_utils.CuboidCfg(
+            size=(4.8, 0.18, 0.18), visual_material=mast_material,
+        )
+        mast_arm.func(
+            "/World/PRAHARI/Inspection/UtilityMastCrossArm",
+            mast_arm,
+            translation=(20.0, -78.0, 4.62),
+        )
+        for index, x_m in enumerate((17.7, 22.3)):
+            mast_light = sim_utils.SphereCfg(
+                radius=0.22,
+                visual_material=sim_utils.PreviewSurfaceCfg(
+                    diffuse_color=(0.98, 0.30, 0.08),
+                    emissive_color=(0.20, 0.015, 0.0),
+                ),
+            )
+            mast_light.func(
+                f"/World/PRAHARI/Inspection/UtilityMastLight{index}",
+                mast_light,
+                translation=(x_m, -78.0, 4.78),
+            )
 
     def follow_camera(self, position_enu_m: Vector3) -> None:
-        """Use a stable presentation camera that keeps the small drone visible."""
+        """Use a cinematic, slightly elevated follow camera with campus context."""
 
         x_m, y_m, z_m = position_enu_m
         self.sim.set_camera_view(
-            (x_m + 1.8, y_m - 2.5, z_m + 1.3),
-            (x_m, y_m, max(0.15, z_m)),
+            (x_m + 5.5, y_m - 10.5, z_m + 5.8),
+            (x_m + 0.5, y_m + 2.5, max(0.85, z_m + 0.8)),
         )
 
     @staticmethod
