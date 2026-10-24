@@ -1,0 +1,8 @@
+Saarthi / PRAHARI
+Copyright 2026 Sujal Raj
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product runs on, but does not redistribute, NVIDIA Isaac Sim, NVIDIA Isaac Lab,
+and the Crazyflie simulation asset served by NVIDIA. Those remain under their own
+licences; see docs/OPEN_SOURCE.md for the full list and what is and is not included.

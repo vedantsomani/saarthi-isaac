@@ -1,6 +1,52 @@
 PRAHARI — shielded belief-space navigation for GPS-denied autonomous flight.
 ============================================================================
 
+## Open source
+
+Licensed under [Apache-2.0](LICENSE). The autonomy, shield, estimator, planner,
+inspection logic, C flight recorder and all tests are open and run **without a GPU or
+any NVIDIA software**; CI re-verifies them on every push. Only the 3D simulation uses
+NVIDIA's Isaac runtime. See [what is open and what is not](docs/OPEN_SOURCE.md) and
+[how to contribute](CONTRIBUTING.md).
+
+## Start here: the two course projects
+
+This repository contains **Automata: Saarthi/PRAHARI autonomous flight** and
+**C: a bounded-RAM flight blackbox recorder**. Follow the
+[two-project demonstration guide](docs/PROJECTS.md) for a five-minute presentation
+of each project, their implementation boundaries, and reproducible evidence.
+
+Verify both projects without starting the simulator:
+
+```powershell
+scripts\verify_projects.bat
+```
+
+If Isaac's bundled interpreter lacks the pure-test dependencies, use the existing
+isolated test environment explicitly:
+
+```powershell
+$env:PROJECTS_PYTHON = "$PWD\.venv-blackbox\Scripts\python.exe"
+scripts\verify_projects.bat
+```
+
+This checks all 110 flight state/event pairs, exports shortest reachability
+witnesses and a reloadable DFA, runs the paired shield counterexample, compiles
+and tests C11, benchmarks the recorder, and executes every pure Python test.
+The receipt, formal report, diagram source and test results stay under ignored
+`logs/project_verification`. Source and artifact SHA-256 hashes bind the receipt
+to the files actually verified. The GitHub Actions workflow performs the same
+pure verification on pushes and pull requests; Isaac integration remains separate.
+
+## Research platform and retained evidence
+
+For the rebuilt Bennett campus, see [campus reconstruction](docs/BENNETT_REPLICA.md).
+Run `scripts\view_bennett.bat` to open the 3D viewer.
+For the upgraded 3D scene, see [world graphics](docs/WORLD_GRAPHICS.md).
+`scripts\preview_world.bat --view campus` renders a static Isaac preview without
+running a mission. Realistic materials and campus detail are enabled by default;
+the professor launcher also supports `--graphics classic` for the original look.
+
 PRAHARI is the active research-platform development branch of the Saarthi
 autonomous-flight simulator. Its research question is whether explicit estimator
 belief improves navigation under GNSS denial relative to point-estimate learning and
@@ -97,7 +143,170 @@ source commit `9b375cf` (`git_dirty=false`). Its schema-2 manifest inventories 1
 artifacts by SHA-256, and receipt `_launcher_receipt_1905513403142374726.json`
 binds the run, summary, manifest, and all eight PNG hashes.
 
-## Architecture
+## 30-second RAM flight blackbox (portable C prototype)
+
+The optional blackbox continuously keeps the latest 3000 telemetry records at
+100 Hz. On a crash, excessive motion, watchdog or manual trigger, it preserves
+history, records another 5 seconds, freezes, and exports a CRC-protected binary.
+This makes recent flight behavior available without writing every live sample to
+storage. The recorder, detection, buffering, CRC and serialization are C11; Python
+supplies simulation, ctypes, file I/O and analysis. Existing Automata FSM names
+and protected mission launchers retain their behavior.
+
+```mermaid
+flowchart LR
+    A[Isaac drone or labeled software drone] --> B[Telemetry adapter]
+    B --> C[C RAM ring and event detection]
+    C --> D[Trigger plus 5 seconds]
+    D --> E[Freeze and BBX1 export]
+    E --> F[CRC decoder]
+    F --> G[CSV, plots and event timeline]
+```
+
+**Current evidence:** the C library, all five software scenarios, fault injection,
+bridge, decoder, CSV and plotting run successfully. The current machine has no
+`C:\isaacsim` or Isaac Lab checkout. The new real-Isaac smoke and mission commands
+stop at the missing-runtime check. Real Isaac telemetry capture is implemented
+but remains unverified; historical mission evidence elsewhere in this README
+does not validate the new recorder. See [validation](docs/BLACKBOX_VALIDATION.md).
+
+### Reproduce the demo
+
+With the existing Isaac environment installed, the launcher selects its bundled
+Python. Install the optional plotting/test dependencies into that interpreter once:
+
+```powershell
+$env:ISAACSIM_PATH = 'C:\isaacsim'
+& "$env:ISAACSIM_PATH\kit\python\python.exe" -m pip install -e '.[blackbox]'
+scripts\blackbox.bat
+```
+
+The default command runs an explicitly labeled lightweight software drone,
+takes off, hovers, moves, removes thrust at 32 s, hits its modeled ground,
+captures HIGH_ACCEL plus 5 s, saves binary/CSV, prints the report and generates
+eight PNG plots. It requires GCC/Clang (`BLACKBOX_CC` can select an executable);
+the build script detects `C:\msys64\ucrt64\bin\gcc.exe` on Windows.
+
+On this machine, use the isolated environment created during implementation:
+
+```powershell
+$env:BLACKBOX_PYTHON = "$PWD\.venv-blackbox\Scripts\python.exe"
+scripts\blackbox.bat
+```
+
+To recreate that environment on another host without Isaac, substitute an explicit
+installed Python 3.12 path (the launchers do not depend on global Python PATH):
+
+```powershell
+& 'C:\path\to\python.exe' -m venv .venv-blackbox
+& '.\.venv-blackbox\Scripts\python.exe' -m pip install -e '.[blackbox]'
+$env:BLACKBOX_PYTHON = "$PWD\.venv-blackbox\Scripts\python.exe"
+scripts\blackbox.bat
+```
+
+The equivalent Python entry point is `python demo.py` when the correct interpreter
+is already selected. Outputs stay under ignored `logs\blackbox_demo`. The measured
+impact demo produces `blackbox_hard_impact_0000037620.bin`, 3501 samples, 35.00 s,
+zero CRC errors, sample/event CSVs and seven telemetry plots plus event timeline.
+The 62 g synthetic impact is an idealized point-mass ground response, not a
+physical impact calibration.
+
+### Scenarios, faults and real Isaac
+
+```powershell
+scripts\blackbox.bat --scenario normal
+scripts\blackbox.bat --scenario hard_impact --monitor
+scripts\blackbox.bat --scenario loss_of_control
+scripts\blackbox.bat --scenario rapid_altitude_loss
+scripts\blackbox.bat --scenario manual
+scripts\blackbox.bat --scenario normal --fault telemetry_dropout
+```
+
+Fault choices: `motor_failure`, `imu_spike`, `sensor_noise`, `telemetry_dropout`,
+`control_loss`, `sudden_force`, `collision`, `battery_voltage_drop`, `free_fall`,
+or `none`. Battery injection is explicitly modeled; normal voltage is unavailable.
+Physical motor failure is an aggregate-wrench approximation. Existing GNSS fault
+injection is preserved. Normal flight has no crash trigger and exports an active
+rolling snapshot. Manual triggering is scripted; the optional monitor is terminal UI.
+
+Real Isaac runs reuse the existing Crazyflie world/vehicle/controller and YAML,
+with a separate runner selecting 0.01 s physics dt. It reads native main-body COM
+acceleration when available; derivative fallback is flagged. Pose, velocity,
+attitude and body gyro come from the existing adapter, while motor values are
+controller thrust estimates. No rotor feedback or battery voltage is invented.
+Keep the bounded smoke and complete scenario as separate integration runs:
+
+```powershell
+$env:ISAACSIM_PATH = 'C:\isaacsim'
+scripts\run_blackbox_isaac.bat --smoke-seconds 2 --viz none --output logs\blackbox_isaac_smoke
+scripts\run_blackbox_isaac.bat --scenario hard_impact --viz none --output logs\blackbox_isaac_impact
+```
+
+Repeat the complete command with the other four scenario names after installing
+the README's pinned Isaac stack. `demo.py --isaac` invokes the real runner through
+the bundled-Python launcher. Collision indication is currently geometric, not
+a PhysX contact sensor. Real ground impact thresholds still need validation.
+
+### Decode and analyze
+
+```powershell
+& $env:BLACKBOX_PYTHON tools\decode_blackbox.py logs\blackbox_demo\blackbox_hard_impact_0000037620.bin
+& $env:BLACKBOX_PYTHON tools\analyze_blackbox.py logs\blackbox_demo\blackbox_hard_impact_0000037620.bin
+```
+
+The decoder validates the header and every CRC, reports corrupt record indices,
+prints trigger/peaks/duration/altitude statistics, and writes sample and event CSVs.
+`tools\export_csv.py` provides the same CSV export command. Matplotlib generates
+separate attitude, angular rate, acceleration, altitude, velocity, motor and battery
+plots, with a trigger line and a separate event timeline. Battery plots explicitly
+say when voltage is unavailable. Trigger times are relative to the captured window.
+
+### Build, tests, RAM and performance
+
+```powershell
+scripts\blackbox.bat build
+scripts\blackbox.bat test
+```
+
+`build` compiles the shared library with C11, optimization and warnings as errors,
+then runs C assertions and the desktop benchmark. `test` additionally runs every
+pure project test with `-m 'not isaacsim'`, including all five scenarios and fault
+captures. CPU PyTorch is required for the existing pure RL tests if using the
+isolated software environment; install it with that interpreter and the official
+CPU wheel index. CMake/CTest is also supported by `blackbox/CMakeLists.txt`.
+
+```powershell
+& $env:BLACKBOX_PYTHON -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+scripts\blackbox.bat test
+```
+
+The ring stores 3000 history samples, then uses reserved slots instead of overwriting
+history after triggering. Automatic capture allows 3501 records, including the
+trigger sample and 500 later samples. Manual capture marks the latest existing
+sample and normally has 3500 records. Repeated triggers preserve the first reason.
+Thresholds and post duration are in `configs\blackbox.json`; post duration supports
+0..5 s. Timestamps wrap correctly; missing telemetry triggers a watchdog and is
+never filled with fabricated samples. Normal insertion is constant work, with
+short-gap expiration bounded independently of buffer capacity.
+
+Actual `sizeof(FlightSample)` is **92 bytes**. History is **276000 bytes
+(269.531 KiB)**. The complete recorder, including post storage, events and metadata,
+uses **323692 bytes (316.105 KiB)** of persistent RAM. A representative desktop
+benchmark measured push including CRC/detection at **0.241 µs average, 0.300 µs p95,
+5.100 µs maximum**, against a 10000 µs sample period. The CRC-only maximum was
+74.700 µs in that run, illustrating desktop scheduling variability. These are
+host measurements, not MCU timing guarantees; full results are in
+[BLACKBOX_VALIDATION.md](docs/BLACKBOX_VALIDATION.md).
+
+The C core moves to STM32 by replacing telemetry/time inputs and the output sink,
+placing a static recorder in appropriate RAM, and measuring its target timing.
+The current footprint exceeds an F407's SRAM; larger F7/H7 parts require an exact
+bank/linker and flight-stack budget. RAM contents require power to survive.
+See [architecture](docs/BLACKBOX_ARCHITECTURE.md), [binary format](docs/FILE_FORMAT.md),
+[memory and firmware port steps](docs/EMBEDDED_PORT.md), and
+[repository inspection](docs/BLACKBOX_INSPECTION.md).
+
+## Existing flight architecture
 
 The simulator layer uses NVIDIA's official `CRAZYFLIE_CFG` articulation and the same aggregate body thrust/moment interface used by `Isaac-Quadcopter-Direct-v0`. A geometric controller converts position targets into bounded thrust and attitude moments. The deterministic FSM owns mission phase changes; the mission manager owns waypoint progression; geometric proximity supplies the v0.1 obstacle event. See [Architecture](docs/ARCHITECTURE.md) and [Automata](docs/AUTOMATA.md).
 
@@ -158,6 +367,13 @@ Use `--operator` to enable the visible buttons and keyboard for manual ARM/TAKEO
 MANUAL movement, HOLD, AUTO, denial/gust/recovery, RTL, and LAND. The default locks
 external controls and executes the same command API deterministically. The batch file
 detects the validated bundled Isaac Python and does not depend on global PATH.
+
+The drone is drawn `--drone-scale` times larger (default 10, range 1-20) so it reads
+on a 520 m campus; this is a render-only proxy, and mass, thrust and colliders stay
+Crazyflie-sized. The window also shows spinning rotor blades, the planned route, a
+fading flight trail, a belief-uncertainty ring with a truth-to-belief line (red during
+GNSS denial), and a live flight-automaton panel. `--no-overlays` hides the route, trail
+and ring.
 
 The final validated windowed mission loaded the labeled Bennett fallback, physically
 flew all five inspection points, demonstrated a 16 s GNSS denial, covariance and flow
@@ -264,4 +480,38 @@ Classical and learned variants replace only the high-level navigation provider a
 emit bounded intents/setpoints above it; learned motor or attitude control is outside
 the PRAHARI comparison. Future perturbations and comparison methodology are defined
 in [Experiments](docs/EXPERIMENTS.md).
-# saarthi-isaac
+## Old factory and checked loops
+
+The editable Blender scene and 4K image are in `logs/old_factory_blender`.
+The separate Isaac export in `logs/old_factory_isaac` includes baked textures
+and static structural collisions. See [factory simulation](docs/FACTORY_SIMULATION.md)
+for physics assumptions, rebuilding, smoke checks and stop controls.
+
+```powershell
+scripts/run_factory_loop.bat --iterations 3
+```
+
+The default loop runs three checked single-drone missions, stops on failure,
+and writes summaries, telemetry and screenshots. Use `--forever` to continue
+until stopped; physics remains at 100 Hz with a lighter rendering cadence.
+
+For one continuous Isaac session with keyboard takeover and the live PRAHARI
+Theory-of-Computation panel, see [factory patrol](docs/FACTORY_PATROL.md):
+
+```powershell
+scripts/run_factory_patrol.bat
+```
+
+## Flight-controller firmware (SITL → Pegasus → custom board)
+
+`firmware/` is a portable C11 flight core with an estimator, cascaded control,
+mixer, arming and failsafes, and a binary FCW wire protocol. The same code runs
+in lockstep SITL against a fast quadrotor plant, behind a UDP SITL process, as
+a Pegasus Simulator backend, and later on the custom dual-MCU board over
+USB/UART HIL. The PRAHARI FSM flies the factory mission through it in OFFBOARD
+mode. See [firmware SITL](docs/FIRMWARE_SITL.md) for the protocol ICD, the
+measured evidence, porting notes and the PCB checklist.
+
+```powershell
+scripts/run_sitl.bat                 # build, then fly all acceptance scenarios
+```

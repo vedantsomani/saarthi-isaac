@@ -7,8 +7,22 @@ name = "saarthi-isaac"
 version = "0.1.0"
 description = "Deterministic autonomous Crazyflie mission for Isaac Sim and Isaac Lab"
 readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [{name = "Sujal Raj"}]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: C",
+]
 requires-python = ">=3.12,<3.13"
 dependencies = ["PyYAML>=6.0"]
+
+[project.urls]
+Repository = "https://github.com/vedantsomani/saarthi-isaac"
+
+[project.optional-dependencies]
+blackbox = ["matplotlib>=3.8", "pytest>=8"]
+visuals = ["usd-core>=24.8", "Pillow>=10"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
