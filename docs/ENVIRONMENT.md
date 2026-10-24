@@ -1,6 +1,29 @@
 # Environment Report
 
-Last verified: 2026-08-20 (Asia/Calcutta)
+Current runtime verified: 2026-10-07 (Asia/Calcutta)
+
+The active workspace is `C:\Users\vedan\Downloads\isac`. The installation at
+`C:\isaacsim` is now `6.1.0-rc.26+release.49347.2d230af4.gl`, with bundled
+Python 3.12.13. The ignored Isaac Lab checkout is `v3.0.0-EA`, commit
+`ae37b028ea415c91ea2bc32609efcd759ed2b974`, installed as editable minimal source
+packages into that Python. NVIDIA lists the corresponding runtime requirements
+in the [release notes](https://github.com/isaac-sim/IsaacLab/releases/tag/v3.0.0-EA).
+
+`scripts/isaac_runtime_env.bat` selects the installation's prebundled
+Torch 2.11.0+cu128 and Warp 1.16.0; CUDA tensor execution passed. It also selects
+the installed base Python Kit experience, because the Lab default experience
+terminated without a test result on this installation. Integration runs must
+produce fresh result artifacts; an exit code alone is insufficient evidence.
+No `_isaac_sim` junction is required by the project launchers.
+
+The 8 GB RTX 5070 Laptop GPU remains the target. See
+[factory simulation](FACTORY_SIMULATION.md) for the tested 100 Hz physics and
+bounded loop commands. Pure tests run in `.venv-blackbox` without Kit.
+
+The following report is the historical 2026-08-20 baseline and its versions and
+setup decisions do not describe the current installation.
+
+Historical verification: 2026-08-20 (Asia/Calcutta)
 
 ## Repository
 

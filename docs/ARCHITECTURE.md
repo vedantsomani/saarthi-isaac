@@ -1,5 +1,10 @@
 # PRAHARI architecture
 
+The optional C flight recorder architecture and diagnostic truth boundary are
+documented in [BLACKBOX_ARCHITECTURE.md](BLACKBOX_ARCHITECTURE.md). It reuses the
+simulator adapter/controller in a separate runner; all mission and shield interfaces
+retain their existing behavior.
+
 ## Research architecture and trust boundary
 
 PRAHARI extends, rather than replaces, the verified Saarthi v0.1 physical-flight

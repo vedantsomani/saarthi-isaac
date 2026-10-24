@@ -11,6 +11,7 @@ set "CARB_APP_PATH=%ISAACSIM_PATH%\kit"
 set "ISAAC_PATH=%ISAACSIM_PATH%"
 set "EXP_PATH=%ISAACSIM_PATH%\apps"
 set "OMNI_KIT_ACCEPT_EULA=YES"
+call "%~dp0isaac_runtime_env.bat"
 set "PRAHARI_LAUNCH_TOKEN=%RANDOM%%RANDOM%%RANDOM%%RANDOM%"
 set "PRAHARI_LAUNCH_RECEIPT=%PROJECT_ROOT%\logs\professor_demo\_launcher_receipt_%PRAHARI_LAUNCH_TOKEN%.json"
 "%ISAACSIM_PATH%\kit\python\python.exe" "%PROJECT_ROOT%\scripts\run_professor_demo.py" %*

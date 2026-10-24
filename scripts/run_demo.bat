@@ -11,6 +11,7 @@ set "CARB_APP_PATH=%ISAACSIM_PATH%\kit"
 set "ISAAC_PATH=%ISAACSIM_PATH%"
 set "EXP_PATH=%ISAACSIM_PATH%\apps"
 set "OMNI_KIT_ACCEPT_EULA=YES"
+call "%~dp0isaac_runtime_env.bat"
 "%ISAACSIM_PATH%\kit\python\python.exe" "%PROJECT_ROOT%\scripts\run_demo.py" %*
 exit /b %ERRORLEVEL%
 

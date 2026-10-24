@@ -1,0 +1,1109 @@
+{
+  "schema_version": 1,
+  "name": "Bennett University public-reference reconstruction",
+  "source_url": "https://www.bennett.edu.in/wp-content/uploads/2024/05/7.1.5_Policy.pdf",
+  "source_page": 19,
+  "trace_canvas": [
+    1856,
+    1340
+  ],
+  "scale_bar": {
+    "pixels": 244,
+    "metres": 130
+  },
+  "origin_pixel": [
+    1014,
+    615
+  ],
+  "origin_label": "Zero Point Circle",
+  "height_status": "ESTIMATED_FROM_VISIBLE_STOREYS_NOT_SURVEYED",
+  "boundary": [
+    [
+      191,
+      505
+    ],
+    [
+      391,
+      368
+    ],
+    [
+      568,
+      518
+    ],
+    [
+      671,
+      443
+    ],
+    [
+      756,
+      536
+    ],
+    [
+      1289,
+      78
+    ],
+    [
+      1800,
+      860
+    ],
+    [
+      1396,
+      1100
+    ],
+    [
+      1263,
+      938
+    ],
+    [
+      858,
+      1265
+    ],
+    [
+      734,
+      1315
+    ],
+    [
+      509,
+      979
+    ]
+  ],
+  "buildings": [
+    {
+      "id": "Block_A",
+      "label": "A \u00c2\u00b7 Administrative / academic",
+      "profile": "academic_glass",
+      "floors": 4,
+      "height_m": 14.4,
+      "footprint": [
+        [
+          963,
+          711
+        ],
+        [
+          1029,
+          665
+        ],
+        [
+          1119,
+          796
+        ],
+        [
+          1052,
+          845
+        ]
+      ]
+    },
+    {
+      "id": "Block_B",
+      "label": "B \u00c2\u00b7 Academic",
+      "profile": "academic_glass",
+      "floors": 4,
+      "height_m": 14.4,
+      "footprint": [
+        [
+          1073,
+          887
+        ],
+        [
+          1142,
+          839
+        ],
+        [
+          1230,
+          966
+        ],
+        [
+          1160,
+          1014
+        ]
+      ]
+    },
+    {
+      "id": "Block_M",
+      "label": "M \u00c2\u00b7 Academic",
+      "profile": "academic_windows",
+      "floors": 4,
+      "height_m": 13.2,
+      "footprint": [
+        [
+          964,
+          956
+        ],
+        [
+          987,
+          939
+        ],
+        [
+          1057,
+          1037
+        ],
+        [
+          1080,
+          1021
+        ],
+        [
+          1053,
+          982
+        ],
+        [
+          1080,
+          963
+        ],
+        [
+          1135,
+          1046
+        ],
+        [
+          1048,
+          1106
+        ],
+        [
+          1026,
+          1072
+        ],
+        [
+          1013,
+          1080
+        ],
+        [
+          997,
+          1056
+        ],
+        [
+          986,
+          1064
+        ],
+        [
+          946,
+          1008
+        ],
+        [
+          972,
+          989
+        ]
+      ]
+    },
+    {
+      "id": "Block_N",
+      "label": "N \u00c2\u00b7 Academic",
+      "profile": "academic_windows",
+      "floors": 4,
+      "height_m": 13.2,
+      "footprint": [
+        [
+          823,
+          1134
+        ],
+        [
+          934,
+          1058
+        ],
+        [
+          953,
+          1086
+        ],
+        [
+          982,
+          1066
+        ],
+        [
+          1008,
+          1104
+        ],
+        [
+          918,
+          1167
+        ],
+        [
+          942,
+          1201
+        ],
+        [
+          915,
+          1220
+        ],
+        [
+          868,
+          1154
+        ],
+        [
+          844,
+          1171
+        ]
+      ]
+    },
+    {
+      "id": "Block_C2_C3",
+      "label": "C2 / C3 \u00c2\u00b7 Hostels",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1053,
+          641
+        ],
+        [
+          1074,
+          628
+        ],
+        [
+          1113,
+          681
+        ],
+        [
+          1154,
+          652
+        ],
+        [
+          1138,
+          629
+        ],
+        [
+          1155,
+          616
+        ],
+        [
+          1211,
+          693
+        ],
+        [
+          1187,
+          710
+        ],
+        [
+          1161,
+          673
+        ],
+        [
+          1124,
+          698
+        ],
+        [
+          1153,
+          741
+        ],
+        [
+          1196,
+          711
+        ],
+        [
+          1214,
+          737
+        ],
+        [
+          1150,
+          779
+        ]
+      ]
+    },
+    {
+      "id": "Block_C4",
+      "label": "C4 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1135,
+          579
+        ],
+        [
+          1158,
+          563
+        ],
+        [
+          1206,
+          630
+        ],
+        [
+          1183,
+          646
+        ]
+      ]
+    },
+    {
+      "id": "Block_C5",
+      "label": "C5 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1138,
+          577
+        ],
+        [
+          1204,
+          531
+        ],
+        [
+          1221,
+          555
+        ],
+        [
+          1155,
+          601
+        ]
+      ]
+    },
+    {
+      "id": "Block_C6",
+      "label": "C6 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1211,
+          584
+        ],
+        [
+          1233,
+          568
+        ],
+        [
+          1312,
+          680
+        ],
+        [
+          1289,
+          696
+        ]
+      ]
+    },
+    {
+      "id": "Block_C7",
+      "label": "C7 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1223,
+          518
+        ],
+        [
+          1245,
+          502
+        ],
+        [
+          1271,
+          539
+        ],
+        [
+          1250,
+          554
+        ]
+      ]
+    },
+    {
+      "id": "Block_C8",
+      "label": "C8 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1253,
+          497
+        ],
+        [
+          1299,
+          465
+        ],
+        [
+          1331,
+          510
+        ],
+        [
+          1309,
+          526
+        ],
+        [
+          1290,
+          499
+        ],
+        [
+          1274,
+          511
+        ]
+      ]
+    },
+    {
+      "id": "Block_C9",
+      "label": "C9 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1301,
+          523
+        ],
+        [
+          1368,
+          476
+        ],
+        [
+          1382,
+          496
+        ],
+        [
+          1316,
+          543
+        ]
+      ]
+    },
+    {
+      "id": "Block_C10",
+      "label": "C10 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 9,
+      "height_m": 29.7,
+      "footprint": [
+        [
+          1362,
+          433
+        ],
+        [
+          1445,
+          375
+        ],
+        [
+          1473,
+          415
+        ],
+        [
+          1407,
+          461
+        ],
+        [
+          1421,
+          481
+        ],
+        [
+          1404,
+          493
+        ]
+      ]
+    },
+    {
+      "id": "Block_C11",
+      "label": "C11 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 9,
+      "height_m": 29.7,
+      "footprint": [
+        [
+          1413,
+          489
+        ],
+        [
+          1477,
+          445
+        ],
+        [
+          1556,
+          487
+        ],
+        [
+          1490,
+          533
+        ],
+        [
+          1442,
+          552
+        ],
+        [
+          1460,
+          578
+        ],
+        [
+          1386,
+          606
+        ],
+        [
+          1367,
+          579
+        ],
+        [
+          1434,
+          552
+        ]
+      ]
+    },
+    {
+      "id": "Block_D1",
+      "label": "D1 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1174,
+          801
+        ],
+        [
+          1230,
+          762
+        ],
+        [
+          1245,
+          783
+        ],
+        [
+          1210,
+          808
+        ],
+        [
+          1236,
+          845
+        ],
+        [
+          1213,
+          861
+        ]
+      ]
+    },
+    {
+      "id": "Block_D2",
+      "label": "D2 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1206,
+          874
+        ],
+        [
+          1229,
+          858
+        ],
+        [
+          1286,
+          936
+        ],
+        [
+          1264,
+          952
+        ]
+      ]
+    },
+    {
+      "id": "Block_D3",
+      "label": "D3 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1214,
+          843
+        ],
+        [
+          1272,
+          803
+        ],
+        [
+          1287,
+          824
+        ],
+        [
+          1251,
+          849
+        ],
+        [
+          1268,
+          874
+        ],
+        [
+          1246,
+          890
+        ]
+      ]
+    },
+    {
+      "id": "Block_D4",
+      "label": "D4 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1302,
+          700
+        ],
+        [
+          1325,
+          684
+        ],
+        [
+          1392,
+          779
+        ],
+        [
+          1370,
+          795
+        ]
+      ]
+    },
+    {
+      "id": "Block_D5",
+      "label": "D5 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1284,
+          868
+        ],
+        [
+          1355,
+          818
+        ],
+        [
+          1375,
+          846
+        ],
+        [
+          1304,
+          896
+        ]
+      ]
+    },
+    {
+      "id": "Block_D6",
+      "label": "D6 \u00c2\u00b7 Hostel",
+      "profile": "hostel",
+      "floors": 8,
+      "height_m": 26.4,
+      "footprint": [
+        [
+          1364,
+          758
+        ],
+        [
+          1387,
+          742
+        ],
+        [
+          1442,
+          820
+        ],
+        [
+          1476,
+          797
+        ],
+        [
+          1492,
+          820
+        ],
+        [
+          1435,
+          860
+        ]
+      ]
+    },
+    {
+      "id": "Cafe_L1",
+      "label": "L1 \u00c2\u00b7 Cafeteria / mess",
+      "profile": "cafe",
+      "floors": 2,
+      "height_m": 9.0,
+      "footprint": [
+        [
+          1390,
+          657
+        ],
+        [
+          1457,
+          610
+        ],
+        [
+          1475,
+          636
+        ],
+        [
+          1465,
+          643
+        ],
+        [
+          1497,
+          689
+        ],
+        [
+          1514,
+          677
+        ],
+        [
+          1529,
+          699
+        ],
+        [
+          1508,
+          714
+        ],
+        [
+          1531,
+          747
+        ],
+        [
+          1504,
+          766
+        ],
+        [
+          1475,
+          724
+        ],
+        [
+          1444,
+          746
+        ],
+        [
+          1431,
+          727
+        ],
+        [
+          1418,
+          736
+        ],
+        [
+          1403,
+          714
+        ],
+        [
+          1431,
+          694
+        ]
+      ]
+    },
+    {
+      "id": "Guest_House",
+      "label": "Guest house",
+      "profile": "guest",
+      "floors": 3,
+      "height_m": 10.8,
+      "footprint": [
+        [
+          1562,
+          659
+        ],
+        [
+          1600,
+          633
+        ],
+        [
+          1647,
+          700
+        ],
+        [
+          1607,
+          727
+        ],
+        [
+          1590,
+          703
+        ],
+        [
+          1610,
+          690
+        ],
+        [
+          1597,
+          671
+        ],
+        [
+          1577,
+          685
+        ]
+      ]
+    },
+    {
+      "id": "Sports_Complex",
+      "label": "Indoor sports complex",
+      "profile": "sports",
+      "floors": 2,
+      "height_m": 12.0,
+      "footprint": [
+        [
+          1576,
+          776
+        ],
+        [
+          1634,
+          736
+        ],
+        [
+          1728,
+          824
+        ],
+        [
+          1649,
+          881
+        ]
+      ]
+    },
+    {
+      "id": "Warehouse",
+      "label": "Warehouse / services",
+      "profile": "warehouse",
+      "floors": 1,
+      "height_m": 6.0,
+      "footprint": [
+        [
+          1315,
+          937
+        ],
+        [
+          1340,
+          920
+        ],
+        [
+          1423,
+          1035
+        ],
+        [
+          1397,
+          1054
+        ]
+      ]
+    }
+  ],
+  "roads": [
+    {
+      "id": "Entry_Spine",
+      "width_m": 8.0,
+      "points": [
+        [
+          505,
+          960
+        ],
+        [
+          1014,
+          615
+        ],
+        [
+          1342,
+          388
+        ]
+      ]
+    },
+    {
+      "id": "Academic_West",
+      "width_m": 6.5,
+      "points": [
+        [
+          929,
+          691
+        ],
+        [
+          1147,
+          1007
+        ],
+        [
+          850,
+          1220
+        ]
+      ]
+    },
+    {
+      "id": "Academic_Cross",
+      "width_m": 6.5,
+      "points": [
+        [
+          1088,
+          870
+        ],
+        [
+          956,
+          963
+        ],
+        [
+          868,
+          1032
+        ]
+      ]
+    },
+    {
+      "id": "Central_Spine",
+      "width_m": 7.0,
+      "points": [
+        [
+          1014,
+          615
+        ],
+        [
+          1247,
+          947
+        ],
+        [
+          1398,
+          1080
+        ]
+      ]
+    },
+    {
+      "id": "Hostel_Cross",
+      "width_m": 6.0,
+      "points": [
+        [
+          1130,
+          790
+        ],
+        [
+          1368,
+          625
+        ],
+        [
+          1583,
+          486
+        ]
+      ]
+    },
+    {
+      "id": "Hostel_C",
+      "width_m": 5.5,
+      "points": [
+        [
+          1115,
+          547
+        ],
+        [
+          1244,
+          726
+        ]
+      ]
+    },
+    {
+      "id": "Hostel_Inner",
+      "width_m": 5.5,
+      "points": [
+        [
+          1210,
+          480
+        ],
+        [
+          1367,
+          703
+        ]
+      ]
+    },
+    {
+      "id": "Cafe_Cross",
+      "width_m": 5.5,
+      "points": [
+        [
+          1254,
+          945
+        ],
+        [
+          1548,
+          742
+        ],
+        [
+          1648,
+          673
+        ]
+      ]
+    },
+    {
+      "id": "Outer_Perimeter",
+      "width_m": 7.0,
+      "points": [
+        [
+          864,
+          1233
+        ],
+        [
+          1398,
+          1080
+        ],
+        [
+          1777,
+          854
+        ],
+        [
+          1583,
+          558
+        ]
+      ]
+    }
+  ],
+  "grounds": [
+    {
+      "id": "Football_Ground",
+      "kind": "football",
+      "polygon": [
+        [
+          1360,
+          920
+        ],
+        [
+          1514,
+          814
+        ],
+        [
+          1600,
+          936
+        ],
+        [
+          1446,
+          1042
+        ]
+      ]
+    },
+    {
+      "id": "West_Ground",
+      "kind": "open_ground",
+      "polygon": [
+        [
+          725,
+          1035
+        ],
+        [
+          897,
+          920
+        ],
+        [
+          949,
+          997
+        ],
+        [
+          776,
+          1116
+        ]
+      ]
+    },
+    {
+      "id": "Academic_Parking",
+      "kind": "parking",
+      "polygon": [
+        [
+          859,
+          765
+        ],
+        [
+          928,
+          717
+        ],
+        [
+          981,
+          793
+        ],
+        [
+          911,
+          841
+        ]
+      ]
+    }
+  ],
+  "facade_sources": [
+    "https://www.bennett.edu.in/Infrastructure/administrative-block-2/",
+    "https://www.bennett.edu.in/Infrastructure/air-conditioned-hostel-blocks/",
+    "https://www.bennett.edu.in/wp-content/uploads/2024/12/BU_Brochure-AY-2025.pdf"
+  ],
+  "academic_storeys_source": "https://www.bennett.edu.in/wp-content/uploads/2019/09/UGC_Mandatory_Disclosure_24.09.2019.pdf"
+}

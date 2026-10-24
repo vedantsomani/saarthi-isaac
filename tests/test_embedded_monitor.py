@@ -59,7 +59,7 @@ def test_c_library_compiles_with_fixed_abi(embedded_library):
     path, command = embedded_library
     embedded = EmbeddedShield(path)
     assert path.is_file() and path.stat().st_size > 0
-    assert Path(command[0]).name.lower() in {"cl.exe", "gcc.exe", "clang.exe"}
+    assert Path(command[0]).stem.lower() in {"cl", "gcc", "clang"}
     assert embedded.structure_sizes == {
         "config": 168, "context": 336, "memory": 16, "result": 56
     }

@@ -1,0 +1,37 @@
+# Reference airframe shared by the SITL plant, the firmware parameters and the
+# Pegasus backend. Values are the PX4/Gazebo Iris used by Pegasus Simulator's
+# default QuadraticThrustCurve (kT, kQ, rotor speeds). They are NOT your drone:
+# replace every "measure:" item with thrust-stand / bench measurements.
+name: iris_reference
+mass_kg: 1.5                       # measure: scale, ready-to-fly incl. battery
+inertia_kg_m2: [0.029125, 0.029125, 0.055225]   # measure: bifilar/trifilar pendulum
+thrust_coefficient: 8.54858e-6     # measure: thrust stand, T = kT * omega^2 [N/(rad/s)^2]
+yaw_moment_coefficient: 1.0e-6     # measure: thrust stand torque cell, Q = kQ * omega^2
+omega_idle_radps: 100.0            # rotor speed at motor output 0 while armed
+omega_max_radps: 1100.0            # rotor speed at motor output 1
+motor_time_constant_up_s: 0.0125   # measure: step response (rise)
+motor_time_constant_down_s: 0.025  # measure: step response (fall)
+linear_drag_body: [0.50, 0.30, 0.0]  # N/(m/s), body x/y/z (Pegasus LinearDrag default)
+# Rotor positions in the FRD body frame (m). direction +1 = counter-clockwise
+# seen from above. Order = motor output order = Pegasus rotor0..rotor3.
+rotors:
+  - {x: 0.13, y: 0.22, direction: 1}    # front-right, CCW
+  - {x: -0.13, y: -0.20, direction: 1}  # rear-left, CCW
+  - {x: 0.13, y: -0.22, direction: -1}  # front-left, CW
+  - {x: -0.13, y: 0.20, direction: -1}  # rear-right, CW
+sensors:
+  imu_rate_hz: 1000.0
+  mag_rate_hz: 50.0
+  baro_rate_hz: 50.0
+  gps_rate_hz: 10.0
+  gyro_noise_radps: 0.005          # measure: Allan variance of your IMU
+  gyro_bias_radps: [0.004, -0.003, 0.002]
+  accel_noise_mps2: 0.08
+  accel_bias_mps2: [0.05, -0.04, 0.08]
+  mag_noise_gauss: 0.004
+  mag_field_ned_gauss: [0.33, 0.0, 0.32]
+  baro_noise_pa: 3.0
+  gps_horizontal_noise_m: 0.25
+  gps_vertical_noise_m: 0.5
+  gps_velocity_noise_mps: 0.05
+  origin: {latitude_deg: 28.4500, longitude_deg: 77.5800, altitude_m: 200.0}

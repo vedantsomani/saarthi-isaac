@@ -11,6 +11,7 @@ set "CARB_APP_PATH=%ISAACSIM_PATH%\kit"
 set "ISAAC_PATH=%ISAACSIM_PATH%"
 set "EXP_PATH=%ISAACSIM_PATH%\apps"
 set "OMNI_KIT_ACCEPT_EULA=YES"
+call "%~dp0isaac_runtime_env.bat"
 "%ISAACSIM_PATH%\kit\python\python.exe" -m pytest -q "%PROJECT_ROOT%\tests" -m "not isaacsim"
 if errorlevel 1 exit /b %ERRORLEVEL%
 "%ISAACSIM_PATH%\kit\python\python.exe" "%PROJECT_ROOT%\scripts\smoke_test.py" --viz none

@@ -1,0 +1,8 @@
+{
+  "post_ms": 5000,
+  "watchdog_ms": 250,
+  "acceleration_limit": 80.0,
+  "angular_rate_limit": 12.0,
+  "attitude_limit": 1.05,
+  "descent_limit": 4.0
+}

@@ -15,13 +15,39 @@ from .obstacles import spawn_obstacles
 class SaarthiWorld:
     def __init__(self, simulation_cfg: dict[str, Any], mission_cfg: dict[str, Any], vehicle_cfg: dict[str, Any]) -> None:
         self.dt = float(simulation_cfg["physics_dt"])
-        sim_cfg = sim_utils.SimulationCfg(dt=self.dt, render_interval=1, device=str(simulation_cfg["device"]))
+        sim_cfg = sim_utils.SimulationCfg(dt=self.dt, render_interval=int(simulation_cfg.get("render_interval", 1)), device=str(simulation_cfg["device"]))
+        if simulation_cfg.get("environment_usd"):
+            from isaaclab_physx.physics import PhysxCfg
+            sim_cfg.physics = PhysxCfg(enable_ccd=False, min_position_iteration_count=8,
+                                      min_velocity_iteration_count=2, deterministic=True)
         self.sim = SimulationContext(sim_cfg)
         camera = simulation_cfg["camera"]
         self.sim.set_camera_view(camera["eye"], camera["target"])
 
         self._spawn_arena(mission_cfg)
+        self.factory_metadata = None
+        if simulation_cfg.get("environment_usd"):
+            import omni.usd
+            from .factory_scene import reference_factory
+            self.factory_metadata = reference_factory(omni.usd.get_context().get_stage(), simulation_cfg["environment_usd"])
+        graphics = simulation_cfg.get("graphics", "realistic")
+        if graphics not in {"classic", "realistic"}:
+            raise ValueError("graphics must be classic or realistic")
+        if self.factory_metadata is not None:
+            from .realism import configure_world_viewport
+            configure_world_viewport()
+            self.graphics_metadata = {"scene": "factory", "style": "baked_blender"}
+        elif graphics == "realistic":
+            import omni.usd
+            from .realism import apply_realism, configure_world_viewport
+            self.graphics_metadata = apply_realism(omni.usd.get_context().get_stage(), scene="arena")
+            configure_world_viewport()
+        else:
+            self.graphics_metadata = {"scene": "arena", "style": "classic"}
         robot_cfg = CRAZYFLIE_CFG.replace(prim_path="/World/SaarthiCrazyflie")
+        # IDLE begins with unpowered motors. Stock ±200 rad/s rotor velocities
+        # inject angular momentum during the initial ground contact on Sim 6.1.
+        robot_cfg.init_state.joint_vel = {".*": 0.0}
         robot_cfg.init_state.pos = tuple(float(v) for v in vehicle_cfg["start_position"])
         robot_cfg.spawn.func(
             "/World/SaarthiCrazyflie",

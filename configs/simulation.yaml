@@ -1,5 +1,6 @@
 physics_dt: 0.02
 device: cuda:0
+graphics: realistic
 max_sim_time: 90.0
 idle_duration: 1.0
 arm_duration: 0.8

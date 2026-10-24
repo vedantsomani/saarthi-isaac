@@ -210,7 +210,7 @@ def compile_embedded_library(output_dir: str | Path) -> tuple[Path, tuple[str, .
         ))
         command = (
             str(compiler), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-shared", str(source.resolve()), "-o", str(library.resolve()), "-lm",
+            "-shared", "-fPIC", str(source.resolve()), "-o", str(library.resolve()), "-lm",
         )
     completed = subprocess.run(
         command, cwd=output, env=environment, capture_output=True, text=True, check=False

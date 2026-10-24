@@ -10,6 +10,7 @@ set "PYTHONPATH=%PROJECT_ROOT%\src;%ISAACSIM_PATH%\site;%PYTHONPATH%"
 set "CARB_APP_PATH=%ISAACSIM_PATH%\kit"
 set "ISAAC_PATH=%ISAACSIM_PATH%"
 set "EXP_PATH=%ISAACSIM_PATH%\apps"
+call "%~dp0isaac_runtime_env.bat"
 "%ISAACSIM_PATH%\kit\python\python.exe" "%PROJECT_ROOT%\scripts\check_environment.py"
 exit /b %ERRORLEVEL%
 

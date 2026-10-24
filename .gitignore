@@ -9,6 +9,7 @@ htmlcov/
 
 # Environments and local dependencies
 .venv/
+.venv-blackbox/
 venv/
 env/
 external/
@@ -45,8 +46,19 @@ wandb/
 tensorboard/
 *.tfevents.*
 
+# C blackbox build artifacts
+blackbox/build/
+firmware/build/
+*.dll
+*.so
+*.dylib
+
 # Local provider credentials and machine-specific overrides
 .env
 .env.*
 !.env.example
 configs/local/
+
+# Generated imagery and local agent configuration
+output/
+.codex/

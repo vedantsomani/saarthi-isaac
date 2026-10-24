@@ -9,6 +9,18 @@ preserved `COMPLETE` FSM state. It never writes the vehicle pose.
 
 ## Launch modes
 
+The default campus now includes the shared realistic presentation layer described
+in [world graphics](WORLD_GRAPHICS.md): textured PBR surfaces, repeated facade
+windows, roof detail, broadleaf crowns and softer daylight. Use `--graphics classic`
+for the original look. Presentation changes do not validate a new flight run;
+retain the separate smoke/acceptance boundaries below.
+
+On the installed Isaac 6.1 runtime, the runner uses a 0.01-second physics step,
+at least 8 position / 2 velocity contact-solver iterations, and initially resting
+rotor joints. This prevents the unpowered startup contact from tipping the
+vehicle. Smoke now checks that it remains upright as well as finite; the full
+mission still requires all existing acceptance conditions.
+
 Run the deterministic professor story in a Kit window:
 
 ```bat

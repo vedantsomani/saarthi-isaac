@@ -16,6 +16,7 @@ set "CARB_APP_PATH=%ISAACSIM_PATH%\kit"
 set "ISAAC_PATH=%ISAACSIM_PATH%"
 set "EXP_PATH=%ISAACSIM_PATH%\apps"
 set "OMNI_KIT_ACCEPT_EULA=YES"
+call "%~dp0isaac_runtime_env.bat"
 
 if /I "%STAGE%"=="pure" goto :pure
 if /I "%STAGE%"=="smoke" goto :smoke

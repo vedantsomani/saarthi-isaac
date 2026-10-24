@@ -52,6 +52,27 @@ bounded words and repeat witness ordering under different `PYTHONHASHSEED` value
 
 ## Executable v0.1 flight automaton
 
+### Reproducible operational audit
+
+Run `scripts\verify_projects.bat` to audit the flight machine, demonstrate the
+paired shield counterexample, build/test the C recorder, and run all pure tests.
+The standalone audit is `scripts/audit_automata.py` with the selected project
+Python and `src` on `PYTHONPATH`; it needs neither Kit nor the recorder library.
+
+The audit exhausts all 110 state/event pairs against executable `dispatch`,
+finds deterministic shortest reachability witnesses, checks absorbing terminal
+states and failsafe routing, and verifies language equivalence after minimization.
+It writes `flight_audit.md`, `flight_audit.json`, `flight_dfa.json`, and
+`flight_fsm.dot` under `logs/project_verification/automata`.
+
+This **operational DFA** makes ignored known events self-loops and terminal states
+absorbing, matching runtime state evolution. It differs from the **partial
+protocol DFA** below, in which an invalid event word is rejected. The operational
+language includes ignored events before or after success. The report preserves
+this distinction; minimization never replaces the deployed state names.
+The audit proves discrete structural properties only, not physical safety or
+eventual completion in the simulator.
+
 The implemented mission controller is the deterministic finite automaton
 
 \[

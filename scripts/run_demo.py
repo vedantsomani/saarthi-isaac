@@ -20,14 +20,21 @@ from isaaclab.app import AppLauncher
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--run-id", default=None, help="Log filename prefix")
 parser.add_argument("--max-sim-time", type=float, default=None)
+parser.add_argument("--environment-usd", type=Path, help="Metre/Z-up factory USD with static collisions")
+parser.add_argument("--physics-dt", type=float, default=None, help="Physics step in seconds")
+parser.add_argument("--real-time", action="store_true", help="Pace physics to wall-clock time")
+parser.add_argument("--screenshot", action="store_true", help="Capture the actual Isaac viewport after completion")
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(visualizer=["kit"])
 args = parser.parse_args()
+from saarthi.sim.runtime import select_installed_experience
+select_installed_experience(args)
 
 app_launcher = AppLauncher(args)
 simulation_app = app_launcher.app
 
 from saarthi.autonomy.fsm import Event, FlightState, FlightStateMachine
+from saarthi.autonomy.terminal import format_run, format_startup, format_transition
 from saarthi.autonomy.mission import MissionManager, Waypoint
 from saarthi.autonomy.safety import SafetyMonitor
 from saarthi.config import load_project_config
@@ -156,6 +163,14 @@ def build_manifest(
 
 def main() -> int:
     config = load_project_config(ROOT)
+    if args.environment_usd is not None:
+        config["simulation"]["environment_usd"] = str(args.environment_usd.resolve(strict=True))
+        config["simulation"]["camera"] = {"eye": [17.0, -25.0, 15.0], "target": [1.0, 6.0, 3.0]}
+        config["simulation"]["render_interval"] = 4
+    if args.physics_dt is not None:
+        if not 0.002 <= args.physics_dt <= 0.02:
+            raise ValueError("physics-dt must be between 0.002 and 0.02 seconds")
+        config["simulation"]["physics_dt"] = args.physics_dt
     sim_cfg, mission_cfg, vehicle_cfg = config["simulation"], config["mission"], config["vehicle"]
     if args.max_sim_time is not None:
         sim_cfg["max_sim_time"] = args.max_sim_time
@@ -220,12 +235,10 @@ def main() -> int:
         def on_transition(record: object) -> None:
             logger.log_transition(record)
             metrics.transition_count += 1
-            print(
-                f"[FSM] t={record.timestamp:6.2f}s {record.previous_state.value} + {record.event.value} -> {record.next_state.value}",
-                flush=True,
-            )
+            print(format_transition(record, len(fsm.history)), flush=True)
 
         fsm = FlightStateMachine([on_transition])
+        print(format_startup(), flush=True)
 
         def transition(event: Event, state: object) -> bool:
             nonlocal state_entered
@@ -333,9 +346,11 @@ def main() -> int:
                     })
                 last_command = command
                 vehicle.apply_command(command)
-                world.sim.step()
+                world.sim.step(render=metrics.simulation_steps % int(sim_cfg.get("render_interval", 1)) == 0)
                 vehicle.update(dt)
                 sim_time += dt
+                if args.real_time:
+                    time.sleep(max(0.0, sim_time - (time.perf_counter() - start_wall)))
         except Exception as error:
             error_text = " ".join(str(error).split()) or "no exception message"
             failure_reason = f"{type(error).__name__}: {error_text}"[:2048]
@@ -377,7 +392,25 @@ def main() -> int:
                 ),
                 **host_metrics(),
             })
+            if args.screenshot and success:
+                from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                import hashlib
+                viewport = get_active_viewport()
+                if viewport is None:
+                    raise RuntimeError("No viewport available for requested renderer evidence")
+                picture = ROOT / "logs" / f"{run_id}_renderer.png"
+                capture_viewport_to_file(viewport, file_path=str(picture))
+                for _ in range(180):
+                    simulation_app.update()
+                    if picture.exists() and picture.stat().st_size > 1000:
+                        break
+                if not picture.exists():
+                    raise RuntimeError("Isaac did not write requested renderer evidence")
+                summary["renderer_png"] = str(picture)
+                summary["renderer_sha256"] = hashlib.sha256(picture.read_bytes()).hexdigest()
+            summary["factory_scene"] = world.factory_metadata
             logger.write_summary(summary)
+            print(format_run(fsm.history, fsm.state), flush=True)
             print(f"[SUMMARY] {summary}", flush=True)
 
     return 0 if summary["mission_success"] else 2
