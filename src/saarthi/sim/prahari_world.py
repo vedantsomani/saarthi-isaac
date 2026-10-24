@@ -19,14 +19,25 @@ Vector3 = tuple[float, float, float]
 class PrahariWorld:
     """One Crazyflie in the SI-scale, OSM-boundary Bennett fallback world."""
 
-    def __init__(self, *, dt_s: float = 0.02, device: str = "cuda:0") -> None:
+    def __init__(
+        self, *, dt_s: float = 0.01, device: str = "cuda:0", graphics: str = "realistic",
+        drone_visual_scale: float = 1.0,
+    ) -> None:
+        if graphics not in {"classic", "realistic"}:
+            raise ValueError("graphics must be classic or realistic")
+        if not math.isfinite(drone_visual_scale) or not 1.0 <= drone_visual_scale <= 20.0:
+            raise ValueError("drone_visual_scale must lie in [1, 20]")
+        self.drone_visual_scale = float(drone_visual_scale)
         self.dt = float(dt_s)
         self.environment = BennettEnvironment(seed=29)
+        from isaaclab_physx.physics import PhysxCfg
         self.sim = SimulationContext(
             sim_utils.SimulationCfg(
                 dt=self.dt,
                 render_interval=1,
                 device=device,
+                physics=PhysxCfg(min_position_iteration_count=8,
+                                 min_velocity_iteration_count=2, deterministic=True),
             )
         )
         self._spawn_campus(self.environment.features())
@@ -41,15 +52,96 @@ class PrahariWorld:
         self._spawn_inspection_props()
         self._spawn_landscape()
         self._spawn_street_furniture()
+        if graphics == "realistic":
+            import omni.usd
+            from .realism import apply_realism, configure_world_viewport
+            self.graphics_metadata = apply_realism(
+                omni.usd.get_context().get_stage(), scene="campus", features=self.environment.features(),
+            )
+            configure_world_viewport()
+        else:
+            self.graphics_metadata = {"scene": "campus", "style": "classic"}
         robot_cfg = CRAZYFLIE_CFG.replace(prim_path="/World/PRAHARI/Crazyflie")
+        robot_cfg.init_state.joint_vel = {".*": 0.0}
         robot_cfg.init_state.pos = (-10.0, -135.0, 0.15)
         robot_cfg.spawn.func(
             "/World/PRAHARI/Crazyflie",
             robot_cfg.spawn,
             translation=robot_cfg.init_state.pos,
         )
+        if self.drone_visual_scale > 1.0:
+            self._attach_visual_drone("/World/PRAHARI/Crazyflie", self.drone_visual_scale)
+            self.graphics_metadata = {
+                **self.graphics_metadata, "drone_visual_scale": self.drone_visual_scale,
+            }
         self.robot = Articulation(robot_cfg)
         self.follow_camera((-10.0, -135.0, 0.15))
+
+    def _attach_visual_drone(self, robot_path: str, scale: float) -> None:
+        """Parent an enlarged, render-only Crazyflie lookalike to the physical body.
+
+        Mass, inertia, colliders, and thrust stay those of the 27 g Crazyflie; the
+        proxy carries no collision or rigid-body schema, so only the picture grows.
+        """
+
+        import omni.usd
+        from pxr import Usd, UsdGeom
+
+        stage = omni.usd.get_context().get_stage()
+        body_path = next(
+            (str(prim.GetPath()) for prim in Usd.PrimRange(stage.GetPrimAtPath(robot_path))
+             if prim.GetName() == "body"),
+            None,
+        )
+        if body_path is None:
+            raise RuntimeError("Crazyflie body prim not found for the visual proxy")
+        root = f"{body_path}/VisualProxy"
+        sim_utils.create_prim(root, "Xform")
+        shell = sim_utils.PreviewSurfaceCfg(diffuse_color=(0.07, 0.08, 0.10), metallic=0.35, roughness=0.40)
+        accent = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(1.0, 0.45, 0.05), emissive_color=(0.30, 0.10, 0.0), roughness=0.35,
+        )
+        rotor = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.30, 0.85, 1.0), emissive_color=(0.02, 0.10, 0.14), opacity=0.45,
+        )
+        mm = 0.001 * scale
+        for index, yaw_deg in enumerate((45.0, -45.0)):
+            arm = sim_utils.CuboidCfg(size=(92.0 * mm, 7.0 * mm, 5.0 * mm), visual_material=shell)
+            arm.func(f"{root}/Arm{index}", arm, translation=(0.0, 0.0, 0.0),
+                     orientation=self._yaw_quaternion(yaw_deg))
+        hub = sim_utils.CuboidCfg(size=(34.0 * mm, 34.0 * mm, 12.0 * mm), visual_material=shell)
+        hub.func(f"{root}/Hub", hub, translation=(0.0, 0.0, 0.0))
+        nose = sim_utils.CuboidCfg(size=(10.0 * mm, 22.0 * mm, 8.0 * mm), visual_material=accent)
+        nose.func(f"{root}/HeadingMarker", nose, translation=(21.0 * mm, 0.0, 0.0))
+        blade_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.92, 0.96, 1.0), emissive_color=(0.05, 0.06, 0.07), roughness=0.4,
+        )
+        self._rotor_spin_ops = []
+        for index, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            x_m, y_m = sx * 32.5 * mm, sy * 32.5 * mm
+            motor = sim_utils.CylinderCfg(radius=4.0 * mm, height=14.0 * mm, visual_material=accent)
+            motor.func(f"{root}/Motor{index}", motor, translation=(x_m, y_m, 4.0 * mm))
+            mount = f"{root}/Rotor{index}"
+            sim_utils.create_prim(mount, "Xform", translation=(x_m, y_m, 12.0 * mm))
+            disc = sim_utils.CylinderCfg(radius=22.5 * mm, height=0.6 * mm, visual_material=rotor)
+            disc.func(f"{mount}/Disc", disc, translation=(0.0, 0.0, 0.0))
+            # The blades sit on their own transform so only they turn; neighbours
+            # counter-rotate like a real quad. Nothing here has a physics schema.
+            spin = UsdGeom.Xform.Define(stage, f"{mount}/Spin")
+            self._rotor_spin_ops.append((spin.AddRotateZOp(), 1.0 if (sx * sy) > 0 else -1.0))
+            for blade_index, yaw_deg in enumerate((0.0, 90.0)):
+                blade = sim_utils.CuboidCfg(
+                    size=(40.0 * mm, 4.0 * mm, 0.8 * mm), visual_material=blade_material,
+                )
+                blade.func(f"{mount}/Spin/Blade{blade_index}", blade,
+                           translation=(0.0, 0.0, 1.0 * mm),
+                           orientation=self._yaw_quaternion(yaw_deg))
+
+    def spin_rotors(self, phase_rad: float) -> None:
+        """Turn the visual blades; no-op when the enlarged proxy is not attached."""
+
+        for op, direction in getattr(self, "_rotor_spin_ops", ()):
+            op.Set(math.degrees(direction * phase_rad))
 
     @staticmethod
     def _feature_material(feature: CampusFeature) -> sim_utils.PreviewSurfaceCfg:
@@ -68,8 +160,8 @@ class PrahariWorld:
 
     @staticmethod
     def _yaw_quaternion(yaw_deg: float) -> tuple[float, float, float, float]:
-        half = math.radians(yaw_deg) * 0.5
-        return (math.cos(half), 0.0, 0.0, math.sin(half))
+        from .visual_assets import yaw_xyzw
+        return yaw_xyzw(yaw_deg)
 
     @staticmethod
     def _local_to_world(

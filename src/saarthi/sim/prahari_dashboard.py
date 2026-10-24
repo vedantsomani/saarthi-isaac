@@ -8,8 +8,22 @@ import carb.input
 import omni.appwindow
 import omni.ui as ui
 
+from saarthi.autonomy.fsm import FlightState
+from saarthi.autonomy.patrol import normalize_key
 from saarthi.control import FlightCommand, button_command, keyboard_command
 from saarthi.demo import DashboardSnapshot
+from saarthi.demo.visual_model import NodeStatus, automaton_rows, node_status, transition_text
+
+
+# omni.ui colors are 0xAABBGGRR.
+_NODE_FILL = {
+    NodeStatus.CURRENT: 0xFF60C830, NodeStatus.VISITED: 0xFF405518,
+    NodeStatus.PENDING: 0xFF382F2A, NodeStatus.FAULT: 0xFF3030E0,
+}
+_NODE_TEXT = {
+    NodeStatus.CURRENT: 0xFF101418, NodeStatus.VISITED: 0xFFE8EEF8,
+    NodeStatus.PENDING: 0xFF8F99A8, NodeStatus.FAULT: 0xFFFFFFFF,
+}
 
 
 class PrahariDashboard:
@@ -30,6 +44,10 @@ class PrahariDashboard:
         self._enqueue = enqueue
         self._interactive_controls = bool(interactive_controls)
         self._labels: dict[str, ui.Label] = {}
+        self._automaton_rows = automaton_rows()
+        self._node_widgets: dict[FlightState, tuple[ui.Rectangle, ui.Label]] = {}
+        self._fsm_state = FlightState.IDLE
+        self._visited: set[FlightState] = {FlightState.IDLE}
         self._window = ui.Window(
             "PRAHARI | Bennett Flight Operations",
             width=410,
@@ -96,6 +114,8 @@ class PrahariDashboard:
                         height=28,
                         style={"color": 0xFF7FE6FF},
                     )
+                    self._section("FLIGHT AUTOMATON  delta(q, a)")
+                    self._build_automaton()
                     self._section("FLIGHT")
                     for key, value in (
                         ("FSM", "IDLE"), ("MODE", "DISARMED"),
@@ -137,9 +157,45 @@ class PrahariDashboard:
                         style={"color": 0xFF8F99A8},
                     )
 
+    def _build_automaton(self) -> None:
+        """One row per FSM state, taken from the transition table; colored by status."""
+
+        for row in self._automaton_rows:
+            with ui.ZStack(height=20):
+                fill = ui.Rectangle(style={
+                    "background_color": _NODE_FILL[NodeStatus.PENDING], "border_radius": 3,
+                })
+                with ui.HStack():
+                    ui.Spacer(width=8 + 22 * row.indent)
+                    name = ui.Label(
+                        row.state.value, width=128,
+                        style={"color": _NODE_TEXT[NodeStatus.PENDING]},
+                    )
+                    ui.Label(
+                        f"<- {row.entry}",
+                        style={"color": 0xFFB9C3D2, "font_size": 13},
+                    )
+            self._node_widgets[row.state] = (fill, name)
+        self._labels["LAST DELTA"] = ui.Label(
+            "no transition yet", word_wrap=True, height=34, style={"color": 0xFF7FE6FF},
+        )
+
+    def _update_automaton(self, state: FlightState) -> None:
+        if state is not self._fsm_state:
+            self._labels["LAST DELTA"].text = transition_text(self._fsm_state, state)
+            self._fsm_state = state
+            self._visited.add(state)
+        visited = frozenset(self._visited)
+        for row in self._automaton_rows:
+            status = node_status(row.state, state, visited)
+            fill, name = self._node_widgets[row.state]
+            fill.style = {"background_color": _NODE_FILL[status], "border_radius": 3}
+            name.style = {"color": _NODE_TEXT[status]}
+
     def _on_keyboard(self, event: object) -> bool:
         if event.type == carb.input.KeyboardEventType.KEY_PRESS:
-            name = str(event.input.name).upper()
+            # carb names digits KEY_1..KEY_3; the shared table uses 1..3.
+            name = normalize_key(event.input.name)
             try:
                 self._enqueue(keyboard_command(name))
             except ValueError:
@@ -169,6 +225,7 @@ class PrahariDashboard:
         }
         for key, text in values.items():
             self._labels[key].text = text
+        self._update_automaton(snapshot.fsm_state)
         gnss_color = 0xFF48E080 if snapshot.gnss_state.value == "AVAILABLE" else 0xFF4E65FF
         self._labels["GNSS"].style = {"color": gnss_color}
         shield_color = 0xFF48E080 if snapshot.shield_decision.value == "PASS" else 0xFF31A7FF

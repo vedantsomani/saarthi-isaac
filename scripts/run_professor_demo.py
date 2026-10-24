@@ -29,6 +29,12 @@ from isaaclab.app import AppLauncher
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--run-id", default=None, help="ignored-log output directory name")
 parser.add_argument("--max-sim-time", type=float, default=260.0)
+parser.add_argument("--graphics", choices=("classic", "realistic"), default="realistic",
+                    help="visual presentation only; retains mission and collider geometry")
+parser.add_argument("--drone-scale", type=float, default=10.0,
+                    help="render-only drone enlargement in [1, 20]; physics stays Crazyflie-sized")
+parser.add_argument("--no-overlays", action="store_true",
+                    help="hide the route, trail, uncertainty ring and belief error line")
 parser.add_argument(
     "--operator",
     action="store_true",
@@ -53,17 +59,22 @@ parser.add_argument(
 AppLauncher.add_app_launcher_args(parser)
 parser.set_defaults(visualizer=["kit"])
 args = parser.parse_args()
+from saarthi.sim.runtime import select_installed_experience
+select_installed_experience(args)
 
 if not 0.0 <= args.smoke_seconds <= 20.0:
     parser.error("--smoke-seconds must lie in [0, 20]")
 if not 10.0 <= args.max_sim_time <= 600.0:
     parser.error("--max-sim-time must lie in [10, 600]")
+if not 1.0 <= args.drone_scale <= 20.0:
+    parser.error("--drone-scale must lie in [1, 20]")
 
 app_launcher = AppLauncher(args)
 simulation_app = app_launcher.app
 
 
 from saarthi.autonomy.fsm import Event, FlightState, FlightStateMachine
+from saarthi.autonomy.terminal import format_run, format_startup, format_transition
 from saarthi.control import (
     CommandKind,
     ControlCommand,
@@ -75,6 +86,7 @@ from saarthi.control import (
 )
 from saarthi.control.waypoint_controller import StabilityGate
 from saarthi.demo import DashboardSnapshot, DemoAudit, command_supervisor_rejection
+from saarthi.demo.visual_model import advance_phase, rotor_rate_rps
 from saarthi.estimation import BeliefEstimator, load_estimator_config
 from saarthi.geospatial import BennettEnvironment
 from saarthi.inspection import (
@@ -506,12 +518,16 @@ def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path)
         "full_mission_claimed": False, "seconds_requested": args.smoke_seconds,
         "seconds_completed": sim_time, "single_drone": True,
         "world_provider": world.environment.provider_name,
+        "graphics_style": args.graphics,
         "vehicle_mass_kg": vehicle.mass,
         "finite_state": all(math.isfinite(value) for value in state.position + state.velocity),
+        "resting_tilt_deg": math.degrees(max(abs(state.attitude[0]), abs(state.attitude[1]))),
+        "upright": max(abs(state.attitude[0]), abs(state.attitude[1])) < math.radians(15.0),
+        "physics_dt_s": world.dt,
     }
     _atomic_json(output_dir / "smoke_summary.json", payload)
     print("[SMOKE] " + json.dumps(payload, sort_keys=True), flush=True)
-    return 0 if payload["finite_state"] else 2
+    return 0 if payload["finite_state"] and payload["upright"] else 2
 
 
 _completed_run_id: str | None = None
@@ -528,7 +544,11 @@ def main() -> int:
     _completed_run_id = run_id
     _completed_output_dir = output_dir
 
-    world = PrahariWorld(dt_s=0.02, device=str(args.device))
+    world = PrahariWorld(
+        dt_s=0.01, device=str(args.device), graphics=args.graphics,
+        drone_visual_scale=args.drone_scale,
+    )
+    _atomic_json(output_dir / "world_graphics.json", world.graphics_metadata)
     world.sim.reset()
     vehicle = CrazyflieVehicle(world.robot, str(args.device))
     vehicle.initialize()
@@ -584,8 +604,16 @@ def main() -> int:
             command_queue.append,
             interactive_controls=args.operator,
         )
+    overlays = None
+    if not args.headless and not args.no_overlays:
+        from saarthi.sim.prahari_overlays import PrahariOverlays
+        overlays = PrahariOverlays(scenario.plan.route_enu_m)
+    rotor_phase_rad = 0.0
+    next_rotor_update_s = 0.0
+    max_thrust_n = 1.90 * vehicle.mass * 9.81  # matches _controller().max_thrust_ratio
 
     fsm = FlightStateMachine()
+    print(format_startup(), flush=True)
     takeoff_gate = StabilityGate(0.55, 0.28, 0.45)
     return_gate = StabilityGate(0.45, 0.35, 0.50)
     landing_gate = StabilityGate(0.45, 0.08, 0.35)
@@ -641,7 +669,7 @@ def main() -> int:
             return False
         fsm_entered_s = sim_time
         audit.record_fsm(record.next_state)
-        print(f"[FSM] t={sim_time:7.2f}s {record.previous_state.value} + {event.value} -> {record.next_state.value}", flush=True)
+        print(format_transition(record, len(fsm.history)), flush=True)
         return True
 
     def collect_next_evidence() -> None:
@@ -920,6 +948,13 @@ def main() -> int:
                 wind_force = (0.0, 0.0, 0.0)
             audit.maximum_wind_force_n = max(audit.maximum_wind_force_n, math.hypot(*wind_force))
 
+            rotor_phase_rad = advance_phase(
+                rotor_phase_rad, rotor_rate_rps(control_command.thrust, max_thrust_n), world.dt,
+            )
+            if dashboard is not None and sim_time >= next_rotor_update_s:
+                world.spin_rotors(rotor_phase_rad)
+                next_rotor_update_s = sim_time + 0.05
+
             collision = _inside_collision_mass(state.position, world)
             if collision and not collision_latched:
                 collision_count += 1; collision_latched = True
@@ -968,6 +1003,13 @@ def main() -> int:
                 )
                 if dashboard is not None:
                     dashboard.update(snapshot)
+                    if overlays is not None:
+                        overlays.update(
+                            state.position, belief.position_enu_m,
+                            belief.position_covariance_diag_m2[0],
+                            belief.position_covariance_diag_m2[1],
+                            gnss_denied=forced_denial or latest_gnss_state is GnssState.DENIED,
+                        )
                     world.follow_camera(state.position)
                     world.set_weather_visual(weather.cloud_cover, weather.precipitation_mm_h)
                 next_visual_update_s = sim_time + 0.20
@@ -1093,8 +1135,21 @@ def main() -> int:
                 control_command, external_force_enu_n=wind_force,
                 quaternion_wxyz=state.quaternion,
             )
-            world.sim.step()
-            vehicle.update(world.dt)
+            try:
+                world.sim.step()
+                vehicle.update(world.dt)
+            except ReferenceError:
+                # PhysX dropped the simulation view mid-run. Record what the runner
+                # knew so an external timeline stop is distinguishable from a bug.
+                import omni.timeline
+                timeline = omni.timeline.get_timeline_interface()
+                print(
+                    f"[PHYSICS] simulation view lost at sim t={sim_time:.2f}s "
+                    f"fsm={fsm.state.value} timeline_playing={timeline.is_playing()} "
+                    f"timeline_stopped={timeline.is_stopped()} app_running={simulation_app.is_running()}",
+                    flush=True,
+                )
+                raise
             sim_time += world.dt
             if final_display_until_s is not None and sim_time >= final_display_until_s:
                 break
@@ -1143,6 +1198,8 @@ def main() -> int:
         "gpu": gpu_name, "vram_target_mib": 7168.0,
         "vram_target_met": peak_gpu_memory_mib is not None and peak_gpu_memory_mib < 7168.0,
         "world_provider": BennettEnvironment.provider_name,
+        "graphics_style": args.graphics,
+        "drone_visual_scale": world.drone_visual_scale,
         "world_accuracy_notice": "OSM campus boundary; local building masses are approximate and not surveyed",
         "single_drone": True, "vehicle_mass_kg": vehicle.mass,
         "physical_control": "geometric body-wrench controller through PhysX; no pose writes",
@@ -1190,6 +1247,7 @@ def main() -> int:
         "success": mission_success,
     }
     _atomic_json(output_dir / "manifest.json", manifest)
+    print(format_run(fsm.history, fsm.state), flush=True)
     print("[SUMMARY] " + json.dumps(summary, sort_keys=True), flush=True)
     return 0 if mission_success else 2
 
