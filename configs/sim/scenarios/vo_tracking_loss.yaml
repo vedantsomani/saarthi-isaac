@@ -1,0 +1,19 @@
+# Tracking loss and recovery: the nav camera is blanked for 4 s while hovering in POS_HOLD.
+# Expected: odometry stops, the firmware's ODOM_OK expires (0.3 s) and POS_HOLD falls back to ALT_HOLD
+# (drift begins); when images return the companion starts a new odometry frame (reset counter), the FC
+# re-anchors without a jump and POS_HOLD resumes.
+name: vo_tracking_loss
+world: test_range
+seed: 2
+duration_s: 45
+environment: calm
+navigation: vo
+start_ned: [-120.0, 0.0, 0.0]
+faults:
+  - {target: "camera:nav", kind: dropout, start_s: 15.0, end_s: 19.0}
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 0.72}
+  - {at: 5.0, throttle: 0.5}
+  - {at: 6.0, mode: POS_HOLD}
+  - {at: 35.0, mode: LAND}

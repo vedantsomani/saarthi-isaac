@@ -47,13 +47,20 @@ class CompanionStats:
 
 class CompanionOdometry:
     def __init__(self, world, params, visual: dict | None = None, *, seed: int = 1, base_ms: float = 14.0,
-                 per_feature_ms: float = 0.04, reset_after_lost_s: float = 0.5, rangefinder: RangefinderSpec | None = None) -> None:
+                 per_feature_ms: float = 0.04, reset_after_lost_s: float = 0.5, rangefinder: RangefinderSpec | None = None,
+                 renderer=None) -> None:
+        """`renderer`: object with render(pos_ned, q, rotor_omega, dt), a `cameras` dict containing 'nav',
+        and optionally `last_render_t` (sim time of the image's pose, used as the capture time when the
+        image comes from an interactive frame loop). Default: a private headless renderer."""
         from saarthi.render.camera import NAV_SPEC, CameraSpec
-        from saarthi.render.headless import HeadlessRenderer
         spec = CameraSpec(**{**NAV_SPEC.__dict__, "seed": seed})
         self.spec = spec
-        self.renderer = HeadlessRenderer(world, params, visual, cameras=[spec])
+        if renderer is None:
+            from saarthi.render.headless import HeadlessRenderer
+            renderer = HeadlessRenderer(world, params, visual, cameras=[spec])
+        self.renderer = renderer
         self.camera = self.renderer.cameras[spec.name]
+        self._last_render_id = None
         self.world = world
         self.vo = DownwardVO(spec.intrinsics)
         self.range = rangefinder or RangefinderSpec()
@@ -88,6 +95,20 @@ class CompanionOdometry:
     def poll(self, sim) -> Odometry | None:
         t = sim.t
         a = sim.actuator
+        render_id = getattr(self.renderer, "render_id", None)
+        if render_id is not None:
+            # Interactive mode: the frame loop renders the nav camera at its rate; process each new image.
+            if a is not None and render_id != self._last_render_id and render_id > 0:
+                self.stats.frames += 1
+                if t < self.busy_until:
+                    self.stats.dropped_busy += 1
+                    self._last_render_id = render_id
+                else:
+                    self._last_render_id = render_id
+                    frame = self.camera.read(self.renderer.last_render_t, mono=True)
+                    if frame is not None:
+                        self._process(frame, a, sim)
+            return self._pop(t)
         if t + 1e-9 >= self.next_capture and a is not None:
             self.next_capture += 1.0 / self.spec.rate_hz
             if self.next_capture < t:
@@ -98,15 +119,31 @@ class CompanionOdometry:
             if t < self.busy_until:
                 self.stats.dropped_busy += 1
             else:
-                frame = self.camera.read(t, mono=True)
+                t_img = getattr(self.renderer, "last_render_t", t)
+                render_id = getattr(self.renderer, "render_id", None)
+                if render_id is not None and render_id == self._last_render_id:
+                    return self._pop(t)          # no new image since the last capture
+                self._last_render_id = render_id
+                frame = self.camera.read(t_img, mono=True)
                 if frame is not None:
                     self._process(frame, a, sim)
+        return self._pop(t)
+
+    def _pop(self, t: float):
         out = None
         while self.queue and self.queue[0][0] <= t + 1e-12:
             out = self.queue.pop(0)[1]
         return out
 
     def _process(self, frame, actuator, sim) -> None:
+        if any(f.kind in ("dropout", "blackout") for f in sim.faults.for_target(("camera:nav",), sim.t)):
+            # Injected camera outage (e.g. lens covered, cable fault): the frame carries no usable image.
+            self.stats.lost += 1
+            self.stats.reasons["camera_fault"] = self.stats.reasons.get("camera_fault", 0) + 1
+            self.vo.reset()
+            if self.lost_since is None:
+                self.lost_since = frame.t_capture
+            return
         self.last_image = frame.image
         q_est = actuator.q
         rng_m = self.rangefinder(sim)

@@ -16,7 +16,7 @@ ProVerif models are documented but NOT RUN.
 
 VAJRA is external and read-only. It is never copied or vendored into this repository.
 Its location comes from the `SAARTHI_VAJRA_PATH` environment variable, and defaults to
-`C:\Users\vedan\Documents\Codex\2026-10-09\ok\work\Vajra`. If VAJRA cannot be imported,
+`%USERPROFILE%\Documents\...\Vajra (local path in configs/local/paths.yaml)`. If VAJRA cannot be imported,
 `vajra_status()` returns `BLOCKED: <reason>`, the VAJRA tests skip with that reason,
 and nothing raises at import time. Key material is written only under a temp directory
 passed by the caller. Writing inside this repository is refused.

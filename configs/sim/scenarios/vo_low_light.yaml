@@ -1,0 +1,20 @@
+# Same square as vo_square but at dusk (exposure 0.25, sun 4 deg). Lighting is visual-only: physics is
+# unchanged, but darker, noisier images reduce trackable features. Outcome is measured, not assumed.
+name: vo_low_light
+world: test_range
+seed: 1
+duration_s: 95
+environment: low_light
+navigation: vo
+start_ned: [-120.0, 0.0, 0.0]
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 0.72}
+  - {at: 5.0, throttle: 0.5}
+  - {at: 6.0, mode: POS_HOLD}
+  - {at: 12.0, mode: OFFBOARD, sp: [0.0, 0.0, -5.0], yaw: 0}
+  - {at: 18.0, sp: [20.0, 0.0, -5.0]}
+  - {at: 32.0, sp: [20.0, 20.0, -5.0]}
+  - {at: 46.0, sp: [0.0, 20.0, -5.0]}
+  - {at: 60.0, sp: [0.0, 0.0, -5.0]}
+  - {at: 78.0, mode: LAND}

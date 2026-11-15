@@ -1,0 +1,20 @@
+# Indoor GPS-denied course: hold and a 6 m box at 2.5 m AGL under a 7 m ceiling, over the textured floor,
+# in the bay between pillars (5,-6)/(15,-6) and partition B (y=-2) -- >= 2 m clearance everywhere.
+name: vo_indoor
+world: indoor
+seed: 3
+duration_s: 70
+environment: indoor
+navigation: vo
+start_ned: [-10.0, 7.0, 0.0]
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 0.7}
+  - {at: 4.0, throttle: 0.5}
+  - {at: 5.0, mode: POS_HOLD}
+  - {at: 10.0, mode: OFFBOARD, sp: [0.0, 0.0, -2.5], yaw: 0}
+  - {at: 14.0, sp: [6.0, 0.0, -2.5]}
+  - {at: 24.0, sp: [6.0, 6.0, -2.5]}
+  - {at: 34.0, sp: [0.0, 6.0, -2.5]}
+  - {at: 44.0, sp: [0.0, 0.0, -2.5]}
+  - {at: 56.0, mode: LAND}

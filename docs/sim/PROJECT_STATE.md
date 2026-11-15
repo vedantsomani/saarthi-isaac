@@ -18,7 +18,7 @@ Coordinator model: Claude Opus 5.5 (host default; Haiku coordinator not selectab
   and the parachute servo latch (P2_parachute.md: joint H7+G474 arm, watchdog-latched failover, servo latch,
   no pyro). Secure element: NXP SE050 on I2C4 0x48; VAJRA keys wrapped by SE050. Declared nav additions in
   SPEC: PAA3905 optical-flow (DroneCAN), TF-Luna lidar modules, companion computer on Ethernet.
-- VAJRA: `C:\Users\vedan\Documents\Codex\2026-10-09\ok\work\Vajra` — **Python** (cryptography 46.0.6,
+- VAJRA: `%USERPROFILE%\Documents\...\Vajra (local path in configs/local/paths.yaml)` — **Python** (cryptography 46.0.6,
   pqcrypto 0.4.0 ML-KEM-768/ML-DSA-65, X25519, ChaCha20-Poly1305, dissononce Noise), 2 ProVerif models,
   53/53 own tests pass in `.venv-sim`. Single commit 247a4ba. **Rust implementation not found** (local search;
   `gh` unavailable) — discrepancy with brief.

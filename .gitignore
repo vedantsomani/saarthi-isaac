@@ -11,6 +11,7 @@ htmlcov/
 .venv/
 .venv-blackbox/
 .venv-sim/
+assets/generated/
 venv/
 env/
 external/

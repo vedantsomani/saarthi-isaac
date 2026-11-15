@@ -59,7 +59,7 @@ is used under either frontend. Weights unchanged from the brief.
 
 Registry values under `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, value
 `GpuPreference=2;` (high performance) for:
-- `C:\Users\vedan\Downloads\isac\.venv-sim\Scripts\python.exe`
+- `<repo>\.venv-sim\Scripts\python.exe`
 - `C:\isaacsim\kit\python\python.exe` (the venv's real interpreter)
 
 Revert: `reg delete HKCU\Software\Microsoft\DirectX\UserGpuPreferences /v "<path>" /f` for each.

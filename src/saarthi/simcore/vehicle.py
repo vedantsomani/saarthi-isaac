@@ -176,6 +176,9 @@ class Vehicle:
         self._in_contact_prev = True
         self._wall_contact_prev = False
         self.load = ExternalLoad()
+        self._tips = tuple(self.rotor_tip_points())
+        self._clear = False
+        self._clear_walls = False
 
     # ------------------------------------------------------------ geometry
     def ground_down(self, north: float, east: float, down: float | None = None) -> float:
@@ -262,8 +265,10 @@ class Vehicle:
         contact_total = 0.0
         prop_hits = []
         points = p.contact_points
-        tips = self.rotor_tip_points()
-        for k, pb in enumerate(points + tuple(tips)):
+        tips = self._tips
+        # Early out: no point of the airframe can touch a surface this step.
+        candidates = () if self._clear else points + tips
+        for k, pb in enumerate(candidates):
             pw = q_rotate(q, pb)
             px, py, pz = pos[0] + pw[0], pos[1] + pw[1], pos[2] + pw[2]
             depth = pz - self.ground_down(px, py, pz)
@@ -284,7 +289,7 @@ class Vehicle:
                 prop_hits.append((k - len(points), math.sqrt(vx * vx + vy * vy + vz * vz)))
         # Building walls: sphere-vs-prism penalty contact.
         wall = None
-        if self.world is not None:
+        if self.world is not None and not self._clear_walls:
             wall = self.world.sphere_contact(pos, p.body_radius)
             if wall is not None:
                 depth, nrm = wall
@@ -306,8 +311,29 @@ class Vehicle:
             self._wall = wall
         return vel, acc, q_derivative(q, omega), alpha
 
+    def _update_clearance(self, dt: float) -> None:
+        """Decide once per step whether contact/collision geometry can matter.
+
+        Conservative: the airframe's reach (gear, prop tips, collision sphere) plus the
+        distance it can travel this step (|v| dt + margin) must stay clear of the surface under
+        the vehicle and of every obstacle in its grid cell neighbourhood."""
+        s = self.s
+        reach = max(self.p.body_radius, max(math.sqrt(sum(c * c for c in pt)) for pt in self.p.contact_points + self._tips))
+        travel = math.sqrt(sum(v * v for v in s.vel)) * dt + 0.05
+        n, e, d = s.pos
+        surface = self.ground_down(n, e, d)
+        self._clear = (surface - d) > reach + travel
+        if self.world is None:
+            self._clear_walls = True
+        else:
+            near = self.world.sphere_contact(s.pos, reach + travel + 0.5)
+            self._clear_walls = near is None
+            if near is not None:
+                self._clear = False
+
     def step(self, commands, armed: bool, dt: float) -> None:
         self._update_motors(commands, armed, dt)
+        self._update_clearance(dt)
         s = self.s
 
         def add(a, b, h):

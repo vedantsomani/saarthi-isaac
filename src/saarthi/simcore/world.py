@@ -69,6 +69,8 @@ def _edge_closest(x, y, poly):
 
 
 class World:
+    MARGIN = 3.0   # grid cells include obstacles within this distance; must exceed any query radius (<= 2 m)
+
     def __init__(self, name: str, obstacles: list, *, extent_m: float = 400.0, label: str = "", ground_material="grass",
                  cell: float = 8.0) -> None:
         self.name = name
@@ -80,8 +82,8 @@ class World:
         self.grid: dict[tuple[int, int], list] = {}
         for ob in obstacles:
             x0, y0, x1, y1 = ob.bbox
-            for i in range(math.floor((x0 - 1) / cell), math.floor((x1 + 1) / cell) + 1):
-                for j in range(math.floor((y0 - 1) / cell), math.floor((y1 + 1) / cell) + 1):
+            for i in range(math.floor((x0 - self.MARGIN) / cell), math.floor((x1 + self.MARGIN) / cell) + 1):
+                for j in range(math.floor((y0 - self.MARGIN) / cell), math.floor((y1 + self.MARGIN) / cell) + 1):
                     self.grid.setdefault((i, j), []).append(ob)
 
     def _near(self, x, y):

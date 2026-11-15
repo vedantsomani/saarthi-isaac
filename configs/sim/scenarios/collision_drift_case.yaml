@@ -1,4 +1,4 @@
-﻿# Navigation baseline with ONLY the specified sensors (4 IMU, 3 baro, mag). No GPS, no camera,
+# Navigation baseline with ONLY the specified sensors (4 IMU, 3 baro, mag). No GPS, no camera,
 # no odometry. POS_HOLD is requested; the firmware must fall back to ALT_HOLD because horizontal
 # position is unobservable, and the horizontal estimate drifts. Expected, not a failure.
 name: collision_drift_case

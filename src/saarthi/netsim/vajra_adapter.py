@@ -47,8 +47,24 @@ from .link import LinkConfig
 from .mesh import Network, Topology
 
 VAJRA_PATH_ENV = "SAARTHI_VAJRA_PATH"
-DEFAULT_VAJRA_PATH = Path(r"C:\Users\vedan\Documents\Codex\2026-10-09\ok\work\Vajra")
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _default_vajra_path() -> Path:
+    """Machine-specific location: env var, else git-ignored configs/local/paths.yaml (key `vajra`)."""
+    local = _REPO_ROOT / "configs" / "local" / "paths.yaml"
+    if local.is_file():
+        try:
+            import yaml
+            value = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}).get("vajra")
+            if value:
+                return Path(value)
+        except Exception:
+            pass
+    return _REPO_ROOT.parent / "Vajra"
+
+
+DEFAULT_VAJRA_PATH = _default_vajra_path()
 # Protects throwaway test identities only. It is not a deployment secret.
 _TEST_PASSPHRASE = "saarthi-netsim-ephemeral-test-identities"
 _REQUIRED_MODULES = (
