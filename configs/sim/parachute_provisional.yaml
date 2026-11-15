@@ -1,0 +1,17 @@
+schema: saarthi.sim.parachute/1
+status: PROVISIONAL
+# Every value below is PROVISIONAL. No canopy, pack, servo latch or deployment envelope has been
+# qualified; P2_parachute.md requires first-article testing with the real latch servo before any
+# of these may be claimed. Simulation use only.
+canopy:
+  diameter_m: 1.5          # PROVISIONAL
+  cd: 0.8                  # PROVISIONAL, fully inflated
+  added_mass_kg: 0.25      # PROVISIONAL, applied from release onward. The pack mass is assumed to be
+                           # inside the aircraft total_kg, so there is no mass step while flying.
+timing:
+  trigger_latency_s: 0.1   # PROVISIONAL, from request (after motor disarm) to pack release
+  opening_time_s: 1.2      # PROVISIONAL, linear Cd*A ramp from release to full area
+envelope:                  # PROVISIONAL deployment envelope, evaluated at release
+  min_height_agl_m: 15.0
+  max_airspeed_mps: 25.0   # air-relative speed
+  max_descent_rate_mps: 12.0
