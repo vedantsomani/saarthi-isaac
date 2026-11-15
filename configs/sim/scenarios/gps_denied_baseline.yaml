@@ -1,0 +1,19 @@
+﻿# Navigation baseline with ONLY the specified sensors (4 IMU, 3 baro, mag). No GPS, no camera,
+# no odometry. POS_HOLD is requested; the firmware must fall back to ALT_HOLD because horizontal
+# position is unobservable, and the horizontal estimate drifts. Expected, not a failure.
+name: gps_denied_baseline
+world: test_range
+seed: 1
+duration_s: 90
+environment: calm
+navigation: none
+start_ned: [-120.0, 0.0, 0.0]   # open field, >60 m from any obstacle
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 0.75}
+  - {at: 4.5, throttle: 0.5}
+  - {at: 5.0, mode: POS_HOLD}
+  - {at: 60.0, mode: LAND}
+expect:
+  final_mode_fallback_from_pos_hold: ALT_HOLD
+
