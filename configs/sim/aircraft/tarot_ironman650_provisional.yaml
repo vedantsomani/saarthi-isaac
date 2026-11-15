@@ -1,0 +1,69 @@
+# Tarot Iron Man 650-class quadcopter: PROVISIONAL parameterised approximation.
+#
+# No CAD, scale, thrust-stand or flight-log data was found for the owner's aircraft
+# (searched 2026-11-16). Every value below is a provisional engineering estimate for a
+# 650 mm-wheelbase carbon quad with 15-inch props on 6S, chosen to be self-consistent.
+# Replace with measurements; keep `status` honest (PROVISIONAL | MEASURED | CAD).
+schema: saarthi.sim.aircraft/1
+name: tarot_ironman650_provisional
+status: PROVISIONAL
+frame:
+  wheelbase_m: {value: 0.650, status: PROVISIONAL, source: "Tarot IronMan 650 class nominal wheelbase"}
+  arm_radius_m: {value: 0.325, status: PROVISIONAL, source: "wheelbase / 2"}
+  body_frame: FRD   # x forward, y right, z down; origin = centre of mass
+mass:
+  total_kg: {value: 3.30, status: PROVISIONAL, uncertainty: 0.40, source: "frame ~0.9 + 4x motor 0.15 + 6S 10Ah 1.35 + avionics/camera 0.45 kg"}
+  com_offset_m: {value: [0.0, 0.0, 0.02], status: PROVISIONAL, source: "battery below plates; FRD +z down"}
+  inertia_kg_m2:   # diagonal about COM, FRD
+    value: [0.082, 0.082, 0.150]
+    status: PROVISIONAL
+    uncertainty_rel: 0.3
+    source: "point masses at 0.325 m arms + central slab; replace with bifilar pendulum"
+rotors:
+  # Order = motor output order = fc.h ROT0..ROT3. direction +1 = CCW seen from above.
+  # FRD positions (relative to the COM) of a 45-degree X layout at arm_radius_m.
+  layout:
+    - {x: 0.2298, y: 0.2298, direction: 1}    # 0 front-right CCW
+    - {x: -0.2298, y: -0.2298, direction: 1}  # 1 rear-left CCW
+    - {x: 0.2298, y: -0.2298, direction: -1}  # 2 front-left CW
+    - {x: -0.2298, y: 0.2298, direction: -1}  # 3 rear-right CW
+  hub_height_m: -0.06        # FRD z of the rotor plane (above COM)
+  prop_diameter_m: {value: 0.381, status: PROVISIONAL, source: "15x5.5 in carbon prop"}
+  thrust_coefficient: {value: 6.38e-5, status: PROVISIONAL, unit: "N/(rad/s)^2 at rho0", source: "CT~0.10 static, D=0.381 m"}
+  torque_coefficient: {value: 1.58e-6, status: PROVISIONAL, unit: "N m/(rad/s)^2 at rho0", source: "CQ/CT ~ 0.065 x D"}
+  rotor_inertia_kg_m2: {value: 2.2e-4, status: PROVISIONAL, source: "15 in prop + 4114 bell"}
+motor_esc:
+  kv_rpm_per_v: {value: 320, status: PROVISIONAL, source: "4114-class 320KV"}
+  omega_idle_radps: 120.0       # armed idle
+  omega_max_nominal_radps: 576.0 # at nominal pack voltage under load (~5500 rpm)
+  voltage_nominal_v: 22.2
+  time_constant_up_s: {value: 0.045, status: PROVISIONAL}
+  time_constant_down_s: {value: 0.075, status: PROVISIONAL}
+  command_resolution: 2000      # DShot-like 11-bit throttle steps
+  efficiency: {value: 0.78, status: PROVISIONAL, source: "motor x ESC combined"}
+battery:
+  chemistry: LiPo
+  cells_series: 6
+  capacity_ah: {value: 10.0, status: PROVISIONAL}
+  r0_ohm: {value: 0.016, status: PROVISIONAL, source: "6 x ~2.7 mOhm cell DC resistance"}
+  r1_ohm: {value: 0.008, status: PROVISIONAL}
+  c1_farad: {value: 2500.0, status: PROVISIONAL, source: "tau ~20 s polarisation"}
+  avionics_current_a: 1.2
+  # Per-cell open-circuit voltage vs state of charge (generic LiPo curve, PROVISIONAL)
+  ocv_curve: [[0.0, 3.27], [0.05, 3.50], [0.10, 3.61], [0.20, 3.69], [0.30, 3.74], [0.40, 3.78],
+              [0.50, 3.82], [0.60, 3.87], [0.70, 3.93], [0.80, 4.01], [0.90, 4.09], [1.00, 4.20]]
+  cutoff_cell_v: 3.3
+aero:
+  linear_drag_body: {value: [0.35, 0.35, 0.60], status: PROVISIONAL, unit: "N/(m/s)", source: "rotor (induced) drag, body axes"}
+  quadratic_drag_body: {value: [0.12, 0.12, 0.25], status: PROVISIONAL, unit: "N/(m/s)^2", source: "frame + battery parasite drag"}
+  rotational_drag: {value: [0.010, 0.010, 0.015], status: PROVISIONAL, unit: "N m/(rad/s)"}
+  ground_effect: {model: cheeseman_bennett, max_gain: 1.25, valid_min_height_over_radius: 0.5}
+contact:
+  # Landing-gear skid contact points (FRD, metres from COM) and penalty contact.
+  points: [[0.16, 0.20, 0.24], [0.16, -0.20, 0.24], [-0.16, 0.20, 0.24], [-0.16, -0.20, 0.24]]
+  stiffness_n_per_m: 6000.0
+  damping_n_s_per_m: 180.0
+  friction_coefficient: 0.6
+  hard_landing_speed_mps: 2.5     # above this a landing is logged as damaging
+  body_collision_radius_m: 0.45   # sphere incl. props for world collisions
+  prop_strike_speed_mps: 1.0      # prop contact above this speed disables that rotor

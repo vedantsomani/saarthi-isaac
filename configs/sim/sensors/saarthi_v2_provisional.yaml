@@ -1,0 +1,108 @@
+# Saarthi v2 sensor suite for the desktop simulator.
+#
+# Part numbers, buses and owning MCU are CONFIRMED from the PCB project
+# (C:\Projects\saarthi-v1-pcb docs/SPEC.md, DECISIONS.md D463). Error parameters are
+# PROVISIONAL datasheet-class values typed from memory, NOT verified against the datasheets
+# and NOT calibrated units. Verify each `verify:` item before quoting accuracy.
+#
+# Conventions: positions are FRD metres from the COM; mount_rpy_deg rotates sensor axes
+# relative to body FRD (roll, pitch, yaw, intrinsic Z-Y-X). Continuous noise densities are
+# converted to discrete samples as sigma = density * sqrt(rate_hz).
+schema: saarthi.sim.sensors/1
+gps:
+  enabled: false   # GPS-denied default: no GNSS model is instantiated, nothing reaches the firmware
+imus:
+  - id: 0
+    part: ICM-45686
+    mcu: H7
+    bus: h7_spi_imu1
+    rate_hz: 1000
+    position_m: [0.010, 0.012, -0.030]
+    mount_rpy_deg: [0, 0, 0]
+    gyro: {range_dps: 4000, noise_density_dps_rthz: 0.0038, bias_init_dps: 0.10, bias_rw_dps_rts: 0.0010,
+           scale_error: 0.002, misalignment_deg: 0.10, resolution_dps: 0.122, temp_bias_dps_per_c: 0.005}
+    accel: {range_g: 32, noise_density_ug_rthz: 70, bias_init_mg: 8, bias_rw_mps2_rts: 0.0004,
+            scale_error: 0.002, misalignment_deg: 0.10, resolution_mg: 0.98, temp_bias_mg_per_c: 0.15}
+    lowpass_hz: 180
+    latency_s: 0.0002
+    vibration_isolation: 0.35   # fraction of frame vibration reaching the die
+    temperature: {mode: ambient_offset, offset_c: 8}
+    verify: "ICM-45686 DS: gyro/accel noise density, FS options"
+  - id: 1
+    part: ISM330DHCX
+    mcu: H7
+    bus: h7_spi_imu2
+    rate_hz: 1000
+    position_m: [0.010, -0.012, -0.030]
+    mount_rpy_deg: [0, 0, 90]
+    gyro: {range_dps: 4000, noise_density_dps_rthz: 0.005, bias_init_dps: 0.15, bias_rw_dps_rts: 0.0012,
+           scale_error: 0.003, misalignment_deg: 0.15, resolution_dps: 0.14, temp_bias_dps_per_c: 0.006}
+    accel: {range_g: 16, noise_density_ug_rthz: 60, bias_init_mg: 10, bias_rw_mps2_rts: 0.0005,
+            scale_error: 0.003, misalignment_deg: 0.15, resolution_mg: 0.488, temp_bias_mg_per_c: 0.10}
+    lowpass_hz: 180
+    latency_s: 0.0002
+    vibration_isolation: 0.35
+    temperature: {mode: ambient_offset, offset_c: 8}
+    verify: "ISM330DHCX DS: noise density, FS"
+  - id: 2
+    part: BMI088
+    mcu: H7
+    bus: h7_spi_imu3
+    rate_hz: 1000
+    position_m: [-0.008, 0.000, -0.030]
+    mount_rpy_deg: [180, 0, 0]
+    gyro: {range_dps: 2000, noise_density_dps_rthz: 0.014, bias_init_dps: 0.20, bias_rw_dps_rts: 0.0020,
+           scale_error: 0.004, misalignment_deg: 0.20, resolution_dps: 0.061, temp_bias_dps_per_c: 0.015}
+    accel: {range_g: 24, noise_density_ug_rthz: 175, bias_init_mg: 15, bias_rw_mps2_rts: 0.0008,
+            scale_error: 0.004, misalignment_deg: 0.20, resolution_mg: 0.73, temp_bias_mg_per_c: 0.20}
+    lowpass_hz: 145
+    latency_s: 0.0002
+    vibration_isolation: 0.20   # heated, mechanically isolated zone
+    temperature: {mode: heated, setpoint_c: 45}
+    verify: "BMI088 DS: 0.014 dps/rtHz, 175 ug/rtHz"
+  - id: 3
+    part: ICM-42688-P
+    mcu: G474
+    bus: g474_spi_imu
+    rate_hz: 1000
+    position_m: [-0.020, 0.030, -0.028]
+    mount_rpy_deg: [0, 0, -90]
+    gyro: {range_dps: 2000, noise_density_dps_rthz: 0.0028, bias_init_dps: 0.12, bias_rw_dps_rts: 0.0010,
+           scale_error: 0.003, misalignment_deg: 0.15, resolution_dps: 0.061, temp_bias_dps_per_c: 0.005}
+    accel: {range_g: 16, noise_density_ug_rthz: 70, bias_init_mg: 10, bias_rw_mps2_rts: 0.0005,
+            scale_error: 0.003, misalignment_deg: 0.15, resolution_mg: 0.488, temp_bias_mg_per_c: 0.15}
+    lowpass_hz: 180
+    latency_s: 0.0012   # extra G474 -> H7 SPI-link transfer (PROVISIONAL one 1 kHz frame)
+    vibration_isolation: 0.40
+    temperature: {mode: ambient_offset, offset_c: 6}
+    verify: "ICM-42688-P DS; G474->H7 link latency from firmware design"
+baros:
+  - {id: 0, part: ICP-20100, mcu: H7, bus: h7_spi5, rate_hz: 50, position_m: [0.0, 0.02, -0.04],
+     noise_pa: 0.5, bias_init_pa: 20.0, drift_pa_per_s: 0.010, temp_coeff_pa_per_c: 0.8, lag_s: 0.02,
+     resolution_pa: 0.04, propwash_exposure: 1.0, verify: "ICP-20100 DS noise/offset"}
+  - {id: 1, part: BMP581, mcu: H7, bus: h7_spi5, rate_hz: 50, position_m: [0.0, -0.02, -0.04],
+     noise_pa: 0.4, bias_init_pa: 25.0, drift_pa_per_s: 0.012, temp_coeff_pa_per_c: 0.5, lag_s: 0.02,
+     resolution_pa: 0.016, propwash_exposure: 1.0, verify: "BMP581 DS"}
+  - {id: 2, part: BMP390, mcu: G474, bus: g474_i2c2, rate_hz: 50, position_m: [-0.03, 0.03, -0.035],
+     noise_pa: 0.9, bias_init_pa: 40.0, drift_pa_per_s: 0.015, temp_coeff_pa_per_c: 0.6, lag_s: 0.03,
+     resolution_pa: 0.016, propwash_exposure: 0.8, verify: "BMP390 DS"}
+mags:
+  - id: 0
+    part: MMC5983MA
+    mcu: H7
+    bus: h7_spi5
+    rate_hz: 100
+    position_m: [0.04, 0.0, -0.04]
+    mount_rpy_deg: [0, 0, 0]
+    range_gauss: 8.0
+    noise_gauss: 0.0008
+    resolution_gauss: 0.0000610
+    hard_iron_gauss: [0.04, -0.02, 0.03]      # PROVISIONAL board-level offset (uncalibrated)
+    soft_iron: [[1.02, 0.01, 0.0], [0.01, 0.98, 0.0], [0.0, 0.0, 1.01]]
+    current_interference_gauss_per_a: [0.0010, -0.0004, 0.0016]   # battery/ESC current coupling
+    verify: "MMC5983MA DS; board hard/soft iron from calibration"
+environment_field:
+  # Earth field at the Bennett area (28.45 N, 77.58 E). PROVISIONAL approximation, not WMM output:
+  # total ~0.47 G, inclination ~41 deg, declination ~+1 deg.
+  mag_ned_gauss: [0.350, 0.006, 0.314]
+  declination_rad: 0.017

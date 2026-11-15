@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import binascii
 import struct
 
 SYNC = b"\xA5\x5A"
@@ -23,12 +24,17 @@ MODE_STABILIZE, MODE_ALT_HOLD, MODE_POS_HOLD, MODE_OFFBOARD, MODE_LAND = range(5
 MODE_NAMES = ("STABILIZE", "ALT_HOLD", "POS_HOLD", "OFFBOARD", "LAND")
 STATUS_BITS = {
     "EST_OK": 0x1, "GPS_OK": 0x2, "LINK_OK": 0x4, "FAILSAFE": 0x8, "LANDED": 0x10,
-    "CRASH": 0x20, "ARM_DENIED": 0x40, "MODE_FALLBACK": 0x80,
+    "CRASH": 0x20, "ARM_DENIED": 0x40, "MODE_FALLBACK": 0x80, "ODOM_OK": 0x100,
 }
 
 
 def crc16(data: bytes) -> int:
-    """CRC-16/CCITT-FALSE."""
+    """CRC-16/CCITT-FALSE (binascii.crc_hqx: poly 0x1021, given init, no reflection)."""
+    return binascii.crc_hqx(data, 0xFFFF)
+
+
+def crc16_reference(data: bytes) -> int:
+    """Bitwise reference implementation, kept for tests."""
     crc = 0xFFFF
     for byte in data:
         crc ^= byte << 8
