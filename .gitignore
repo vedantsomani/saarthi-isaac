@@ -10,6 +10,7 @@ htmlcov/
 # Environments and local dependencies
 .venv/
 .venv-blackbox/
+.venv-sim/
 venv/
 env/
 external/
