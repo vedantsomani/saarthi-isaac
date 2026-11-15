@@ -1,4 +1,4 @@
-"""Build the flight core for the desktop: ctypes library, UDP SITL and C tests.
+﻿"""Build the flight core for the desktop: ctypes library, UDP SITL and C tests.
 
 Outputs stay under the ignored firmware/build/. The same sources build for the
 MCU; only firmware/sitl is desktop-specific.
@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / "firmware"
-CORE = [FIRMWARE / "src" / name for name in ("fcw.c", "fc.c")]
+CORE = [FIRMWARE / "src" / name for name in ("fcw.c", "fcm.c", "fc.c")]
 SUFFIX = ".exe" if sys.platform == "win32" else ""
 LIBRARY = FIRMWARE / "build" / ("fc.dll" if sys.platform == "win32" else "libfc.dylib" if sys.platform == "darwin" else "libfc.so")
 
@@ -39,9 +39,9 @@ def _target_triple(cc: str) -> str:
 def _public_functions() -> list[str]:
     import re
     names: list[str] = []
-    for header in ("fc.h", "fcw.h"):
+    for header in ("fc.h", "fcw.h", "fcm.h"):
         text = (FIRMWARE / "include" / header).read_text(encoding="utf-8")
-        for match in re.finditer(r"^[A-Za-z_][\w \*]*?\b((?:fc|fcw)_\w+)\s*\([^;{]*\)\s*;", text, re.MULTILINE):
+        for match in re.finditer(r"^[A-Za-z_][\w \*]*?\b((?:fc|fcw|fcm)_\w+)\s*\([^;{]*\)\s*;", text, re.MULTILINE):
             if match.group(1) not in names:
                 names.append(match.group(1))
     return names
@@ -72,12 +72,18 @@ def build(test: bool = False) -> Path:
                    env=env, check=True)
     tests = target / f"test_fc{SUFFIX}"
     subprocess.run(common + core + [str(FIRMWARE / "tests" / "test_fc.c"), "-o", str(tests)] + libm, env=env, check=True)
+    frontend_tests = target / f"test_fcm{SUFFIX}"
+    subprocess.run(common + core + [str(FIRMWARE / "tests" / "test_fcm.c"), "-o", str(frontend_tests)] + libm, env=env, check=True)
     if test:
-        result = subprocess.run([str(tests)], env=env, capture_output=True, text=True)
-        print(result.stdout, end="")
-        (target / "test_fc_results.txt").write_text(result.stdout, encoding="utf-8")
-        if result.returncode:
-            raise SystemExit(result.returncode)
+        outputs = []
+        for binary in (tests, frontend_tests):
+            result = subprocess.run([str(binary)], env=env, capture_output=True, text=True)
+            print(result.stdout, end="")
+            outputs.append(result.stdout)
+            if result.returncode:
+                (target / "test_fc_results.txt").write_text("".join(outputs), encoding="utf-8")
+                raise SystemExit(result.returncode)
+        (target / "test_fc_results.txt").write_text("".join(outputs), encoding="utf-8")
     return LIBRARY
 
 

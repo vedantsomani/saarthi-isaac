@@ -30,6 +30,13 @@ extern "C" {
 #define FCW_MAX_FRAME (FCW_HEADER_SIZE + FCW_MAX_PAYLOAD + FCW_CRC_SIZE)
 
 enum fcw_type { FCW_SENSOR = 0x01, FCW_COMMAND = 0x02, FCW_ACTUATOR = 0x10 };
+/* Multi-sensor extension (NEW 2026-11-16, payloads in fcm.h): per-instance samples,
+ * external odometry and a TICK that runs one control step; the FC answers a TICK with
+ * ACTUATOR followed by HEALTH. Frame header/version unchanged. */
+enum fcw_type_multi {
+    FCW_IMU_SAMPLE = 0x03, FCW_BARO_SAMPLE = 0x04, FCW_MAG_SAMPLE = 0x05,
+    FCW_ODOMETRY = 0x06, FCW_TICK = 0x07, FCW_HEALTH = 0x11
+};
 
 #define FCW_SENSOR_SIZE 92u
 #define FCW_COMMAND_SIZE 56u
@@ -80,6 +87,7 @@ typedef struct {
 #define FCW_STATUS_CRASH 0x0020u
 #define FCW_STATUS_ARM_DENIED 0x0040u
 #define FCW_STATUS_MODE_FALLBACK 0x0080u
+#define FCW_STATUS_ODOM_OK 0x0100u /* external odometry fresh: position modes usable without GPS */
 
 typedef struct {
     uint64_t time_us;       /* echo of the SENSOR frame that produced it */

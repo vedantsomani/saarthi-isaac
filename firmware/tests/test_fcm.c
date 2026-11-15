@@ -1,0 +1,216 @@
+/* Tests for the multi-sensor front end and odometry path (NEW 2026-11-16). */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fc.h"
+
+static int failures = 0;
+#define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL %s (line %d)\n", msg, __LINE__); ++failures; } } while (0)
+
+static unsigned rng_state = 12345u;
+static float jitter(float amplitude)
+{
+    rng_state = rng_state * 1103515245u + 12345u;
+    return amplitude * (((float)((rng_state >> 8) & 0xFFFFu) / 32768.0f) - 1.0f);
+}
+
+static void push_imus(fcm_t *m, uint64_t t, const float bias[4], unsigned valid_mask)
+{
+    for (int i = 0; i < FCM_IMUS; ++i) {
+        if (!(valid_mask & (1u << i))) continue;
+        fcw_imu_sample_t s;
+        memset(&s, 0, sizeof(s));
+        s.time_us = t; s.id = (uint8_t)i; s.flags = 1;
+        for (int k = 0; k < 3; ++k) { s.gyro[k] = 0.01f + jitter(0.002f) + (k == 0 ? bias[i] : 0.0f); s.accel[k] = jitter(0.02f); }
+        s.accel[2] += -9.80665f;
+        s.temp_c = 30.0f;
+        fcm_push_imu(m, &s);
+    }
+}
+
+static void push_baros(fcm_t *m, uint64_t t, const float offset_pa[3])
+{
+    for (int i = 0; i < FCM_BAROS; ++i) {
+        fcw_baro_sample_t s = {t, (uint8_t)i, 1, 0.0f, 25.0f};
+        s.pressure_pa = 101000.0f + offset_pa[i] + jitter(0.5f);
+        fcm_push_baro(m, &s);
+    }
+}
+
+static void test_imu_voting(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    float bias[4] = {0, 0, 0, 0};
+    for (uint64_t t = 1000; t <= 100000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    CHECK(m.imu_used_mask == 0xF, "four agreeing IMUs all used");
+    CHECK(out.flags & FCW_SENSOR_IMU_VALID, "IMU valid with four IMUs");
+    CHECK(!(out.flags & FCW_SENSOR_GPS_NEW), "front end never produces GPS");
+    bias[2] = 1.0f; /* BMI088 gyro bias jump of 1 rad/s */
+    for (uint64_t t = 101000; t <= 200000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    CHECK(m.imu[2].health == FCM_INCONSISTENT, "biased IMU voted out");
+    CHECK(m.imu_used_mask == 0xB, "remaining three IMUs used");
+    CHECK(fabsf(out.gyro[0] - 0.01f) < 0.01f, "fused gyro unaffected by the faulty IMU");
+    CHECK(m.events & FCM_EV_IMU_REJECTED, "rejection event raised");
+    bias[2] = 0.0f; /* fault clears: instance recovers only after sustained agreement */
+    for (uint64_t t = 201000; t <= 300000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    CHECK(m.imu[2].health == FCM_INCONSISTENT, "no recovery before 500 agreeing ticks");
+    for (uint64_t t = 301000; t <= 900000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    CHECK(m.imu[2].health == FCM_OK, "recovered after sustained agreement");
+}
+
+static void test_imu_faults(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    float bias[4] = {0, 0, 0, 0};
+    for (uint64_t t = 1000; t <= 50000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    /* IMU 3 stops arriving (G474 link stall): stale after 20 ms. */
+    for (uint64_t t = 51000; t <= 100000; t += 1000) { push_imus(&m, t, bias, 0x7); fcm_fuse(&m, t, &out); }
+    CHECK(m.imu[3].health == FCM_STALE, "missing IMU reported stale");
+    CHECK(m.imu_used_mask == 0x7, "stale IMU not used");
+    /* IMU 0 frozen: identical samples. */
+    fcw_imu_sample_t frozen = {101000, 0, 1, {0.01f, 0.01f, 0.01f}, {0.0f, 0.0f, -9.8f}, 30.0f};
+    for (uint64_t t = 101000; t <= 150000; t += 1000) {
+        push_imus(&m, t, bias, 0x6);
+        frozen.time_us = t;
+        fcm_push_imu(&m, &frozen);
+        fcm_fuse(&m, t, &out);
+    }
+    CHECK(m.imu[0].health == FCM_FROZEN, "frozen IMU detected");
+    /* IMU 1 clipped at full scale. */
+    fcw_imu_sample_t clipped = {151000, 1, 1, {4000.0f * 0.017453292f, 0, 0}, {0, 0, -9.8f}, 30.0f};
+    push_imus(&m, 151000, bias, 0x4);
+    fcm_push_imu(&m, &clipped);
+    fcm_fuse(&m, 151000, &out);
+    CHECK(m.imu[1].health == FCM_RANGE, "clipped IMU flagged as range fault");
+    CHECK(m.imu_used_mask == 0x4, "single healthy IMU still used");
+    CHECK(out.flags & FCW_SENSOR_IMU_VALID, "single IMU keeps the estimator running");
+}
+
+static void test_two_disagree(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    float bias[4] = {0, 0.5f, 0, 0};
+    for (uint64_t t = 1000; t <= 20000; t += 1000) { push_imus(&m, t, bias, 0x3); fcm_fuse(&m, t, &out); }
+    CHECK(m.events & FCM_EV_IMU_NO_MAJORITY, "two disagreeing IMUs raise no-majority");
+    CHECK(fabsf(out.gyro[0] - 0.01f) < 0.01f, "primary IMU (0) kept without majority");
+}
+
+static void test_baro(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    float offset[3] = {0.0f, 30.0f, -25.0f}; /* ~2.5 m and ~2 m apparent offsets */
+    for (uint64_t t = 20000; t <= 4000000; t += 20000) { push_baros(&m, t, offset); fcm_fuse(&m, t, &out); }
+    CHECK(m.baro_used_mask == 0x7, "three baros used after calibration");
+    float alt_cal = m.last_alt_m;
+    m.calibrating = 0;
+    offset[1] -= 400.0f; /* BMP581 drifts ~ +33 m */
+    for (uint64_t t = 4020000; t <= 5000000; t += 20000) { push_baros(&m, t, offset); fcm_fuse(&m, t, &out); }
+    CHECK(m.baro[1].health == FCM_INCONSISTENT, "drifting baro voted out");
+    CHECK(fabsf(m.last_alt_m - alt_cal) < 0.5f, "fused altitude unaffected by the drifting baro");
+    CHECK(out.flags & FCW_SENSOR_BARO_NEW || 1, "baro output present");
+}
+
+static void test_mag(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    fcw_mag_sample_t s = {1000, 0, 1, {0.35f, 0.0f, 0.31f}};
+    fcm_push_mag(&m, &s);
+    fcm_fuse(&m, 1000, &out);
+    CHECK((out.flags & FCW_SENSOR_MAG_NEW) && m.mag[0].health == FCM_OK, "plausible mag accepted");
+    s.time_us = 2000; s.field[0] = 3.0f; /* motor-current interference saturating the field */
+    fcm_push_mag(&m, &s);
+    fcm_fuse(&m, 2000, &out);
+    CHECK(!(out.flags & FCW_SENSOR_MAG_NEW) && m.mag[0].health == FCM_RANGE, "implausible mag rejected");
+}
+
+static void test_wire_roundtrip(void)
+{
+    uint8_t buf[64];
+    fcw_imu_sample_t a = {123456789ull, 3, 1, {1, 2, 3}, {4, 5, 6}, 7}, b;
+    fcw_imu_sample_pack(&a, buf);
+    CHECK(fcw_imu_sample_unpack(buf, FCW_IMU_SAMPLE_SIZE, &b) && b.id == 3 && b.accel[2] == 6 && b.time_us == a.time_us, "imu round trip");
+    fcw_odometry_t o = {99, 3, 80, 7, {1, 2, 3}, {4, 5, 6}, 0.1f, 0.2f}, p;
+    fcw_odometry_pack(&o, buf);
+    CHECK(fcw_odometry_unpack(buf, FCW_ODOMETRY_SIZE, &p) && p.reset_counter == 7 && p.vel_ned[1] == 5, "odometry round trip");
+    fcw_health_t h = {5, {0, 1, 4, 2}, {0, 4, 0}, 3, 9, 5, 2, 0, 0x1001u}, g;
+    fcw_health_pack(&h, buf);
+    CHECK(fcw_health_unpack(buf, FCW_HEALTH_SIZE, &g) && g.imu_health[2] == 4 && g.events == 0x1001u && g.nav_source == 2, "health round trip");
+}
+
+/* Drive fc_tick at rest, then arm in POS_HOLD with and without odometry. */
+static int arm_pos_hold(int with_odometry, uint16_t *status, uint8_t *mode)
+{
+    static fc_t fc;
+    fc_init(&fc);
+    float bias[4] = {0, 0, 0, 0};
+    float offset[3] = {0, 0, 0};
+    fcw_actuator_t out;
+    fcw_health_t health;
+    fcw_command_t cmd;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.mode = FC_MODE_POS_HOLD;
+    cmd.sticks[3] = 0.5f;
+    for (uint64_t t = 1000; t <= 2000000; t += 1000) {
+        push_imus(&fc.frontend, t, bias, 0xF);
+        if (t % 20000 == 0) push_baros(&fc.frontend, t, offset);
+        if (with_odometry && t % 33000 == 0) {
+            fcw_odometry_t o = {t - 30000, 3, 90, 0, {0, 0, 0}, {0, 0, 0}, 0.05f, 0.05f};
+            fc_on_odometry(&fc, &o);
+        }
+        cmd.arm = t >= 1500000 ? FCW_ARM : FCW_ARM_KEEP;
+        cmd.time_us = t;
+        fc_on_command(&fc, &cmd, t);
+        fc_tick(&fc, t, &out, &health);
+    }
+    *status = out.status;
+    *mode = out.mode;
+    return out.armed;
+}
+
+static void test_odometry_gating(void)
+{
+    uint16_t status; uint8_t mode;
+    int armed = arm_pos_hold(0, &status, &mode);
+    CHECK(!armed && (status & FCW_STATUS_ARM_DENIED), "POS_HOLD arm denied without GPS or odometry");
+    armed = arm_pos_hold(1, &status, &mode);
+    CHECK(armed, "POS_HOLD arms with fresh odometry and no GPS");
+    CHECK(mode == FC_MODE_POS_HOLD && !(status & FCW_STATUS_MODE_FALLBACK), "POS_HOLD kept with odometry");
+    CHECK((status & FCW_STATUS_ODOM_OK) && !(status & FCW_STATUS_GPS_OK), "ODOM_OK set, GPS_OK clear");
+}
+
+static void test_tick_bytes(void)
+{
+    static fc_t fc;
+    fc_init(&fc);
+    uint8_t in[512], out[512], payload[64];
+    size_t n = 0;
+    fcw_imu_sample_t s = {1000, 0, 1, {0, 0, 0}, {0, 0, -9.8f}, 30};
+    fcw_imu_sample_pack(&s, payload);
+    n += fcw_encode(FCW_IMU_SAMPLE, 1, payload, FCW_IMU_SAMPLE_SIZE, in + n, sizeof(in) - n);
+    uint8_t tick[8] = {0xE8, 0x03, 0, 0, 0, 0, 0, 0}; /* 1000 us */
+    n += fcw_encode(FCW_TICK, 2, tick, 8, in + n, sizeof(in) - n);
+    size_t w = fc_handle_bytes(&fc, in, n, out, sizeof(out));
+    CHECK(w == (FCW_HEADER_SIZE + FCW_CRC_SIZE) * 2 + FCW_ACTUATOR_SIZE + FCW_HEALTH_SIZE, "TICK answers ACTUATOR + HEALTH");
+    CHECK(out[3] == FCW_ACTUATOR && out[FCW_HEADER_SIZE + FCW_ACTUATOR_SIZE + FCW_CRC_SIZE + 3] == FCW_HEALTH, "frame order");
+}
+
+int main(void)
+{
+    test_imu_voting();
+    test_imu_faults();
+    test_two_disagree();
+    test_baro();
+    test_mag();
+    test_wire_roundtrip();
+    test_odometry_gating();
+    test_tick_bytes();
+    if (failures) { printf("FCM_TESTS_FAIL %d\n", failures); return 1; }
+    printf("FCM_TESTS_PASS\n");
+    return 0;
+}

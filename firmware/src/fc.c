@@ -59,6 +59,7 @@ int fc_init(fc_t *fc)
     fc->landed = 1;
     fc->alloc_dirty = 1;
     fcw_parser_init(&fc->parser);
+    fcm_init(&fc->frontend);
     return 1;
 }
 
@@ -252,6 +253,37 @@ static void estimator_update(fc_t *fc, const fcw_sensor_t *s, float dt)
         fc->last_gps_us = s->time_us;
     }
 
+    /* External odometry (NEW 2026-11-16): horizontal position/velocity from the companion's
+     * visual odometry, in its own local frame. The frame is anchored to the estimate on the
+     * first sample and on every reported reset, so a reset never jumps the estimate.
+     * Measurement latency is compensated by propagating with the estimated velocity. */
+    if (fc->odom_new) {
+        fc->odom_new = 0;
+        const fcw_odometry_t *o = &fc->odom;
+        float age = s->time_us > o->time_us ? (float)(s->time_us - o->time_us) * 1e-6f : 0.0f;
+        age = fc_clampf(age, 0.0f, 0.5f);
+        if (o->flags & 1u) {
+            v3 measured = v3_make(o->pos_ned[0] + fc->vel.x * age, o->pos_ned[1] + fc->vel.y * age, 0.0f);
+            if (!fc->have_odom || o->reset_counter != fc->odom_reset) {
+                fc->odom_offset = v3_make(fc->pos.x - measured.x, fc->pos.y - measured.y, 0.0f);
+                fc->odom_reset = o->reset_counter;
+                fc->frontend.events |= FCM_EV_ODOM_RESET;
+            }
+            float h = fc->last_odom_us && o->time_us > fc->last_odom_us ? (float)(o->time_us - fc->last_odom_us) * 1e-6f : 0.05f;
+            h = fc_clampf(h, DT_MIN, 0.5f);
+            float kp = fc_clampf(P(fc, EST_ODO_P) * h, 0.0f, 1.0f);
+            fc->pos.x += kp * (measured.x + fc->odom_offset.x - fc->pos.x);
+            fc->pos.y += kp * (measured.y + fc->odom_offset.y - fc->pos.y);
+            if (o->flags & 2u) {
+                float kv = fc_clampf(P(fc, EST_ODO_V) * h, 0.0f, 1.0f);
+                fc->vel.x += kv * (o->vel_ned[0] - fc->vel.x);
+                fc->vel.y += kv * (o->vel_ned[1] - fc->vel.y);
+            }
+            fc->have_odom = 1;
+            fc->last_odom_us = o->time_us;
+        }
+    }
+
     /* Linear acceleration estimate (GPS-anchored velocity derivative, ~5 Hz) for the AHRS. */
     float alpha = 1.0f - expf(-2.0f * FC_PI * 5.0f * dt);
     v3 derivative = v3_scale(v3_sub(fc->vel, vel_before), 1.0f / dt);
@@ -275,6 +307,14 @@ static int gps_ok(const fc_t *fc, uint64_t now)
 {
     return fc->gps_ref_set && (float)(now - fc->last_gps_us) * 1e-6f <= P(fc, GPS_TIMEOUT);
 }
+
+static int odom_ok(const fc_t *fc, uint64_t now)
+{
+    return fc->have_odom && now >= fc->last_odom_us && (float)(now - fc->last_odom_us) * 1e-6f <= P(fc, ODO_TIMEOUT);
+}
+
+/* Horizontal position is observable: GPS or external odometry. */
+static int nav_ok(const fc_t *fc, uint64_t now) { return gps_ok(fc, now) || odom_ok(fc, now); }
 
 static float tilt(const fc_t *fc)
 {
@@ -311,7 +351,7 @@ static void supervise(fc_t *fc, const fcw_sensor_t *s, float dt)
         int throttle_low = !(cmd->mode == FC_MODE_STABILIZE || cmd->mode == FC_MODE_ALT_HOLD) || cmd->sticks[3] <= 0.1f;
         v3 gyro = v3_make(s->gyro[0], s->gyro[1], s->gyro[2]);
         if (estimator_ok(fc, now) && tilt(fc) < 0.35f && v3_norm(gyro) < 0.3f && throttle_low
-            && (!requested_gps || gps_ok(fc, now)) && cmd->mode < FC_MODE_COUNT && fc->alloc_ok) {
+            && (!requested_gps || nav_ok(fc, now)) && cmd->mode < FC_MODE_COUNT && fc->alloc_ok) {
             fc->armed = 1;
             fc->landed = 1;
             fc->status &= (uint16_t)~(FCW_STATUS_ARM_DENIED | FCW_STATUS_CRASH);
@@ -338,7 +378,7 @@ static void supervise(fc_t *fc, const fcw_sensor_t *s, float dt)
         active = FC_MODE_LAND;
         fc->status |= FCW_STATUS_FAILSAFE;
     }
-    if ((active == FC_MODE_POS_HOLD || active == FC_MODE_OFFBOARD) && !gps_ok(fc, now)) {
+    if ((active == FC_MODE_POS_HOLD || active == FC_MODE_OFFBOARD) && !nav_ok(fc, now)) {
         active = FC_MODE_ALT_HOLD;
         fc->status |= FCW_STATUS_MODE_FALLBACK;
     }
@@ -387,6 +427,7 @@ static void supervise(fc_t *fc, const fcw_sensor_t *s, float dt)
     if (estimator_ok(fc, now)) fc->status |= FCW_STATUS_EST_OK;
     if (gps_ok(fc, now)) fc->status |= FCW_STATUS_GPS_OK;
     if (link_ok(fc, now)) fc->status |= FCW_STATUS_LINK_OK;
+    if (odom_ok(fc, now)) fc->status |= FCW_STATUS_ODOM_OK;
     if (fc->landed) fc->status |= FCW_STATUS_LANDED;
 }
 
@@ -519,7 +560,7 @@ static void control(fc_t *fc, const fcw_sensor_t *s, float dt, float motor[4])
         break;
     default: { /* LAND: hold horizontal position if GPS, descend at LAND_SPEED */
         if (!fc->hold_valid) { fc->hold_pos = fc->pos; fc->hold_valid = 1; }
-        v3 accel = (fc->status & FCW_STATUS_GPS_OK)
+        v3 accel = (fc->status & (FCW_STATUS_GPS_OK | FCW_STATUS_ODOM_OK))
             ? horizontal_accel(fc, P(fc, POS_P) * (fc->hold_pos.x - fc->pos.x), P(fc, POS_P) * (fc->hold_pos.y - fc->pos.y), dt)
             : v3_make(0.0f, 0.0f, 0.0f);
         accel.z = vertical_accel(fc, P(fc, LAND_SPEED), dt);
@@ -595,6 +636,22 @@ void fc_step(fc_t *fc, const fcw_sensor_t *s, fcw_actuator_t *out)
     out->vel_ned[0] = fc->vel.x; out->vel_ned[1] = fc->vel.y; out->vel_ned[2] = fc->vel.z;
 }
 
+void fc_on_odometry(fc_t *fc, const fcw_odometry_t *odom)
+{
+    fc->odom = *odom;
+    fc->odom_new = 1;
+}
+
+void fc_tick(fc_t *fc, uint64_t now_us, fcw_actuator_t *out, fcw_health_t *health)
+{
+    fcw_sensor_t fused;
+    fc->frontend.calibrating = !fc->armed && fc->landed;
+    fcm_fuse(&fc->frontend, now_us, &fused);
+    fc_step(fc, &fused, out);
+    uint8_t nav = gps_ok(fc, now_us) ? 1u : (odom_ok(fc, now_us) ? 2u : 0u);
+    if (health) fcm_health(&fc->frontend, now_us, nav, health);
+}
+
 size_t fc_handle_bytes(fc_t *fc, const uint8_t *in, size_t length, uint8_t *out, size_t capacity)
 {
     size_t written = 0;
@@ -616,6 +673,29 @@ size_t fc_handle_bytes(fc_t *fc, const uint8_t *in, size_t length, uint8_t *out,
             fc_step(fc, &sensor, &actuator);
             fcw_actuator_pack(&actuator, body);
             written += fcw_encode(FCW_ACTUATOR, fc->tx_seq++, body, sizeof(body), out + written, capacity - written);
+        } else if (type == FCW_IMU_SAMPLE) {
+            fcw_imu_sample_t v;
+            if (fcw_imu_sample_unpack(payload, payload_length, &v)) fcm_push_imu(&fc->frontend, &v);
+        } else if (type == FCW_BARO_SAMPLE) {
+            fcw_baro_sample_t v;
+            if (fcw_baro_sample_unpack(payload, payload_length, &v)) fcm_push_baro(&fc->frontend, &v);
+        } else if (type == FCW_MAG_SAMPLE) {
+            fcw_mag_sample_t v;
+            if (fcw_mag_sample_unpack(payload, payload_length, &v)) fcm_push_mag(&fc->frontend, &v);
+        } else if (type == FCW_ODOMETRY) {
+            fcw_odometry_t v;
+            if (fcw_odometry_unpack(payload, payload_length, &v)) fc_on_odometry(fc, &v);
+        } else if (type == FCW_TICK && payload_length == FCW_TICK_SIZE) {
+            uint64_t now = 0;
+            for (int k = 7; k >= 0; --k) now = (now << 8) | payload[k];
+            fcw_actuator_t actuator;
+            fcw_health_t health;
+            uint8_t body[FCW_ACTUATOR_SIZE], hbody[FCW_HEALTH_SIZE];
+            fc_tick(fc, now, &actuator, &health);
+            fcw_actuator_pack(&actuator, body);
+            written += fcw_encode(FCW_ACTUATOR, fc->tx_seq++, body, sizeof(body), out + written, capacity - written);
+            fcw_health_pack(&health, hbody);
+            written += fcw_encode(FCW_HEALTH, fc->tx_seq++, hbody, sizeof(hbody), out + written, capacity - written);
         }
     }
     return written;

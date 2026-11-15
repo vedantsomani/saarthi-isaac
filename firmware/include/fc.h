@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "fc_math.h"
+#include "fcm.h"
 #include "fcw.h"
 
 #ifdef __cplusplus
@@ -47,7 +48,8 @@ typedef enum {
     X(VZ_DN_MAX, 1.2f) X(LAND_SPEED, 0.5f) X(STICK_DZ, 0.05f)                     \
     X(LINK_TIMEOUT, 0.5f) X(GPS_TIMEOUT, 0.5f) X(CRASH_TILT, 1.05f)               \
     X(AHRS_KP, 1.0f) X(AHRS_KI, 0.05f) X(AHRS_MAG_K, 0.3f) X(MAG_DECL, 0.0f)      \
-    X(EST_BARO_W, 2.0f) X(EST_GPS_P, 0.6f) X(EST_GPS_V, 2.0f)
+    X(EST_BARO_W, 2.0f) X(EST_GPS_P, 0.6f) X(EST_GPS_V, 2.0f)                     \
+    X(EST_ODO_P, 1.0f) X(EST_ODO_V, 1.5f) X(ODO_TIMEOUT, 0.3f)
 
 typedef enum {
 #define FC_PARAM_ENUM(name, value) FC_P_##name,
@@ -94,6 +96,14 @@ typedef struct {
     float alloc_inv[4][4];
     int alloc_dirty;
     int alloc_ok;
+    /* external odometry (NEW 2026-11-16): GPS-denied position source */
+    fcw_odometry_t odom;
+    int have_odom, odom_new;
+    uint64_t last_odom_us;
+    uint16_t odom_reset;
+    v3 odom_offset;
+    /* multi-sensor front end (NEW 2026-11-16, fcm.h) */
+    fcm_t frontend;
     /* link */
     fcw_parser_t parser;
     uint32_t tx_seq;
@@ -110,6 +120,10 @@ int fc_param_get(const fc_t *fc, const char *name, float *value);
 /* Direct API for a board main loop. */
 void fc_on_command(fc_t *fc, const fcw_command_t *command, uint64_t now_us);
 void fc_step(fc_t *fc, const fcw_sensor_t *sensor, fcw_actuator_t *out);
+/* Multi-sensor path (NEW): push per-instance samples into fc->frontend with fcm_push_*,
+ * optional odometry with fc_on_odometry, then fc_tick runs fusion + one fc_step. */
+void fc_on_odometry(fc_t *fc, const fcw_odometry_t *odom);
+void fc_tick(fc_t *fc, uint64_t now_us, fcw_actuator_t *out, fcw_health_t *health);
 
 /* Byte-stream API (SITL, HIL over USB/UART): feeds bytes through the parser and
  * writes one ACTUATOR frame per SENSOR frame. Returns bytes written to out. */
