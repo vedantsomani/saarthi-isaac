@@ -146,6 +146,7 @@ def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict
     script = MissionScript(scenario.mission)
     wall = time.perf_counter()
     errors = []
+    home = sim.vehicle.s.pos   # the firmware's local frame is anchored at the takeoff point
     try:
         steps = round(scenario.duration_s * scenario.plant_rate_hz)
         for k in range(steps):
@@ -153,7 +154,7 @@ def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict
             sim.step()
             if k % 100 == 0 and sim.actuator is not None:
                 e = sim.actuator.pos_ned
-                p = sim.vehicle.s.pos
+                p = tuple(a - b for a, b in zip(sim.vehicle.s.pos, home))
                 errors.append((sim.t, math.hypot(e[0] - p[0], e[1] - p[1]), abs(e[2] - p[2]), math.hypot(p[0], p[1])))
     finally:
         sim.close()
@@ -177,6 +178,8 @@ def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict
         "vehicle_events": sim.vehicle.events, "faults": fault_detection(sim),
         "battery_final_v": round(sim.vehicle.battery.voltage, 3), "battery_consumed_ah": round(sim.vehicle.battery.consumed_ah, 4),
         "firmware_bytes_sent": sim.firmware.bytes_sent,
+        "home_ned": [round(x, 3) for x in home],
+        "companion": providers["odometry_provider"].summary() if providers.get("odometry_provider") is not None else None,
     }
     if output_dir is not None:
         events = sim.vehicle.events + [{"t": e["t"], "firmware": e["events"]} for e in sim.firmware_events] + sim.faults.log

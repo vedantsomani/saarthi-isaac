@@ -1,4 +1,4 @@
-"""Run a simulator scenario headless and write logs/sim/<run_id>/ (trace, events, summary).
+﻿"""Run a simulator scenario headless and write logs/sim/<run_id>/ (trace, events, summary).
 
 Example:
   .venv-sim\\Scripts\\python.exe scripts\\sim_run.py configs\\sim\\scenarios\\gps_denied_baseline.yaml
@@ -36,7 +36,7 @@ def main() -> int:
     summary = run(sc, out, **providers)
     brief = {k: summary[k] for k in ("scenario", "seed", "sim_duration_s", "real_time_factor", "final_mode",
                                      "est_horizontal_error_final_m", "est_horizontal_error_max_m",
-                                     "truth_horizontal_distance_from_home_final_m", "vehicle_events")}
+                                     "truth_horizontal_distance_from_home_final_m", "vehicle_events", "companion")}
     print(json.dumps(brief, indent=1))
     print(f"SIM_RUN_DONE {out}")
     return 0
@@ -44,3 +44,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
