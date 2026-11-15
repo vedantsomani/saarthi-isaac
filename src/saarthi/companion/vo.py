@@ -31,6 +31,11 @@ class VOConfig:
     quality_level: float = 0.01
     min_distance: int = 7
     max_height_m: float = 60.0
+    # PROVISIONAL image-quality gate (no auto-exposure is modelled). Measured nav-image statistics
+    # (2026-11-16, test range, 3-5 m AGL): calm/fog mean 69-90 DN, std 4.5-10.4 DN (asphalt lowest);
+    # low light mean 8-10 DN, std 2.2-2.5 DN. Thresholds sit inside that gap.
+    min_mean_dn: float = 25.0
+    min_contrast_dn: float = 3.0
 
 
 @dataclass
@@ -77,6 +82,12 @@ class DownwardVO:
 
     def process(self, img: np.ndarray, t: float, q_est, height_m: float) -> VOResult:
         c = self.cfg
+        # Image-quality precheck: in an underexposed, noise-dominated image LK tracks noise and reports
+        # near-zero motion with high confidence (observed in vo_low_light, 2026-11-16). Refuse instead.
+        mean, std = float(img.mean()), float(img.std())
+        if mean < c.min_mean_dn or std < c.min_contrast_dn:
+            self.reset()
+            return VOResult(False, 0.0, reason="underexposed")
         if not (0.2 < height_m < c.max_height_m):
             self.reset()
             return VOResult(False, 0.0, reason="height_out_of_range")

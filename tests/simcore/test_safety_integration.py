@@ -1,4 +1,4 @@
-﻿"""Full-loop integration: Saarthi firmware -> G474 functional output stage -> plant, with parachute."""
+"""Full-loop integration: Saarthi firmware -> G474 functional output stage -> plant, with parachute."""
 from __future__ import annotations
 
 import math

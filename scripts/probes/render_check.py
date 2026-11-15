@@ -1,4 +1,4 @@
-﻿"""Render still checks of each world: chase view, FPV camera and downward nav camera -> logs/render_check/."""
+"""Render still checks of each world: chase view, FPV camera and downward nav camera -> logs/render_check/."""
 from __future__ import annotations
 
 from pathlib import Path

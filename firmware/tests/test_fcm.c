@@ -184,6 +184,38 @@ static void test_odometry_gating(void)
     CHECK((status & FCW_STATUS_ODOM_OK) && !(status & FCW_STATUS_GPS_OK), "ODOM_OK set, GPS_OK clear");
 }
 
+/* Hover-at-rest FC fed consistent odometry, then wildly inconsistent velocity: rejected, ODOM_OK
+ * expires; a companion frame reset re-anchors and restores ODOM_OK. */
+static void test_odometry_gate(void)
+{
+    static fc_t fc;
+    fc_init(&fc);
+    float bias[4] = {0, 0, 0, 0}, offset[3] = {0, 0, 0};
+    fcw_actuator_t out;
+    fcw_health_t health;
+    uint16_t reset = 0;
+    uint32_t events = 0;
+    for (uint64_t t = 1000; t <= 3000000; t += 1000) {
+        push_imus(&fc.frontend, t, bias, 0xF);
+        if (t % 20000 == 0) push_baros(&fc.frontend, t, offset);
+        if (t % 33000 == 0) {
+            float v = (t > 1500000 && t < 2500000) ? 6.0f : 0.0f;   /* garbage velocity for 1 s */
+            if (t >= 2500000 && reset == 0) reset = 1;               /* companion restarts tracking */
+            fcw_odometry_t o = {t - 30000, 3, 90, reset, {0, 0, 0}, {v, 0, 0}, 0.05f, 0.05f};
+            fc_on_odometry(&fc, &o);
+        }
+        fc_tick(&fc, t, &out, &health);
+        events |= health.events;
+        if (t == 2400000) {
+            CHECK(!(out.status & FCW_STATUS_ODOM_OK), "ODOM_OK expires while odometry is rejected");
+            CHECK(fabsf(out.vel_ned[0]) < 0.5f, "garbage odometry velocity not fused");
+        }
+    }
+    CHECK(events & FCM_EV_ODOM_REJECTED, "rejection event raised");
+    CHECK(out.status & FCW_STATUS_ODOM_OK, "ODOM_OK restored after companion frame reset");
+    CHECK(fc.odom_rejected > 20u, "inconsistent samples counted");
+}
+
 static void test_tick_bytes(void)
 {
     static fc_t fc;
@@ -209,6 +241,7 @@ int main(void)
     test_mag();
     test_wire_roundtrip();
     test_odometry_gating();
+    test_odometry_gate();
     test_tick_bytes();
     if (failures) { printf("FCM_TESTS_FAIL %d\n", failures); return 1; }
     printf("FCM_TESTS_PASS\n");

@@ -1,4 +1,4 @@
-﻿"""Run a simulator scenario headless and write logs/sim/<run_id>/ (trace, events, summary).
+"""Run a simulator scenario headless and write logs/sim/<run_id>/ (trace, events, summary).
 
 Example:
   .venv-sim\\Scripts\\python.exe scripts\\sim_run.py configs\\sim\\scenarios\\gps_denied_baseline.yaml

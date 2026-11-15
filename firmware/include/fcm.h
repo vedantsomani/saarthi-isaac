@@ -48,6 +48,7 @@ enum fcm_health {
 #define FCM_EV_BARO_NONE 0x0020u
 #define FCM_EV_MAG_REJECTED 0x0100u
 #define FCM_EV_ODOM_RESET 0x1000u
+#define FCM_EV_ODOM_REJECTED 0x2000u /* odometry velocity failed the innovation gate */
 
 typedef struct {
     uint64_t time_us;

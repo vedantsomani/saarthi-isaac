@@ -78,9 +78,14 @@ class Scenario:
 class MissionScript:
     """Turns timed mission steps into firmware COMMAND frames (the 'pilot' or companion)."""
 
-    def __init__(self, steps: list[dict]) -> None:
+    def __init__(self, steps: list[dict], *, nav_loss_land_s: float | None = 3.0) -> None:
         self.steps = sorted(steps, key=lambda s: s["at"])
         self.index = 0
+        # Mission-level fallback (declared, configurable; NOT firmware behaviour): if a position mode has
+        # been in MODE_FALLBACK (no horizontal position source) for this long, command LAND.
+        self.nav_loss_land_s = nav_loss_land_s
+        self._fallback_since = None
+        self.events: list[dict] = []
         self.state = {"arm": ARM_KEEP, "mode": MODES["STABILIZE"], "sticks": [0.0, 0.0, 0.0, 0.0],
                       "sp": [0.0, 0.0, 0.0], "yaw": 0.0}
 
@@ -103,6 +108,19 @@ class MissionScript:
                 self.state["sp"] = [float(x) for x in s["sp"]]
             if "yaw" in s:
                 self.state["yaw"] = math.radians(float(s["yaw"]))
+        a = sim.actuator
+        if self.nav_loss_land_s is not None and a is not None and a.armed \
+                and self.state["mode"] in (MODES["POS_HOLD"], MODES["OFFBOARD"]) and a.has("MODE_FALLBACK"):
+            if self._fallback_since is None:
+                self._fallback_since = sim.t
+            elif sim.t - self._fallback_since >= self.nav_loss_land_s:
+                self.state["mode"] = MODES["LAND"]
+                self.index = len(self.steps)   # abandon the rest of the mission
+                self.events.append({"t": sim.t, "event": "mission_nav_loss_land",
+                                    "fallback_since": self._fallback_since})
+                changed = True
+        else:
+            self._fallback_since = None
         if changed or sim.step_index % 20 == 0:
             st = self.state
             sim.set_command(CommandFrame(time_us=sim.time_us, arm=st["arm"], mode=st["mode"], sticks=tuple(st["sticks"]),
@@ -143,7 +161,7 @@ def fault_detection(sim: Simulation) -> list[dict]:
 def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict:
     recorder = Recorder(scenario.record_rate_hz)
     sim = build(scenario, recorder=recorder, **providers)
-    script = MissionScript(scenario.mission)
+    script = MissionScript(scenario.mission, nav_loss_land_s=scenario.expect.get("nav_loss_land_s", 3.0))
     wall = time.perf_counter()
     errors = []
     home = sim.vehicle.s.pos   # the firmware's local frame is anchored at the takeoff point
@@ -175,14 +193,14 @@ def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict
         "est_vertical_error_max_m": round(max(e[2] for e in errors), 3) if errors else None,
         "truth_horizontal_distance_from_home_final_m": round(errors[-1][3], 3) if errors else None,
         "error_series_1hz": [(round(t, 1), round(h, 3)) for t, h, _, _ in errors[::10]],
-        "vehicle_events": sim.vehicle.events, "faults": fault_detection(sim),
+        "vehicle_events": sim.vehicle.events, "mission_events": script.events, "faults": fault_detection(sim),
         "battery_final_v": round(sim.vehicle.battery.voltage, 3), "battery_consumed_ah": round(sim.vehicle.battery.consumed_ah, 4),
         "firmware_bytes_sent": sim.firmware.bytes_sent,
         "home_ned": [round(x, 3) for x in home],
         "companion": providers["odometry_provider"].summary() if providers.get("odometry_provider") is not None else None,
     }
     if output_dir is not None:
-        events = sim.vehicle.events + [{"t": e["t"], "firmware": e["events"]} for e in sim.firmware_events] + sim.faults.log
+        events = sim.vehicle.events + script.events + [{"t": e["t"], "firmware": e["events"]} for e in sim.firmware_events] + sim.faults.log
         recorder.write(Path(output_dir), summary=summary, events=sorted(events, key=lambda e: e.get("t", e.get("t_injected", 0))))
         (Path(output_dir) / "scenario.json").write_text(json.dumps(scenario.__dict__, default=str, indent=1), encoding="utf-8")
     return summary

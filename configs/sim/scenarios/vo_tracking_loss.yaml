@@ -17,3 +17,5 @@ mission:
   - {at: 5.0, throttle: 0.5}
   - {at: 6.0, mode: POS_HOLD}
   - {at: 35.0, mode: LAND}
+expect:
+  nav_loss_land_s: null   # disable the mission-level land-on-nav-loss rule: this scenario tests recovery

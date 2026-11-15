@@ -1,4 +1,4 @@
-﻿"""Build the flight core for the desktop: ctypes library, UDP SITL and C tests.
+"""Build the flight core for the desktop: ctypes library, UDP SITL and C tests.
 
 Outputs stay under the ignored firmware/build/. The same sources build for the
 MCU; only firmware/sitl is desktop-specific.

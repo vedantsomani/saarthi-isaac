@@ -49,7 +49,7 @@ typedef enum {
     X(LINK_TIMEOUT, 0.5f) X(GPS_TIMEOUT, 0.5f) X(CRASH_TILT, 1.05f)               \
     X(AHRS_KP, 1.0f) X(AHRS_KI, 0.05f) X(AHRS_MAG_K, 0.3f) X(MAG_DECL, 0.0f)      \
     X(EST_BARO_W, 2.0f) X(EST_GPS_P, 0.6f) X(EST_GPS_V, 2.0f)                     \
-    X(EST_ODO_P, 1.0f) X(EST_ODO_V, 1.5f) X(ODO_TIMEOUT, 0.3f)
+    X(EST_ODO_P, 1.0f) X(EST_ODO_V, 1.5f) X(ODO_TIMEOUT, 0.3f) X(ODO_GATE, 1.5f)
 
 typedef enum {
 #define FC_PARAM_ENUM(name, value) FC_P_##name,
@@ -102,6 +102,7 @@ typedef struct {
     uint64_t last_odom_us;
     uint16_t odom_reset;
     v3 odom_offset;
+    uint32_t odom_rejected, odom_reject_run;
     /* multi-sensor front end (NEW 2026-11-16, fcm.h) */
     fcm_t frontend;
     /* link */

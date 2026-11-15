@@ -73,6 +73,8 @@ class CompanionOdometry:
         self.reset_counter = 0
         self.lost_since: float | None = None
         self.reset_after_lost_s = reset_after_lost_s
+        self.min_quality = 30          # publish gate (PROVISIONAL tuning)
+        self.min_tracked_publish = 25
         self.stats = CompanionStats()
         self.last_result = None
         self.last_image = None
@@ -156,6 +158,9 @@ class CompanionOdometry:
         self.last_result = r
         compute_s = (self.base_ms + self.per_feature_ms * r.tracked) * 1e-3
         self.busy_until = frame.t_capture + compute_s
+        if r.ok and (r.quality < self.min_quality or r.tracked < self.min_tracked_publish):
+            # Too few/inconsistent features (e.g. low light, noise tracking): withhold rather than publish.
+            r.ok, r.reason = False, "low_quality"
         if not r.ok:
             self.stats.lost += 1
             self.stats.reasons[r.reason] = self.stats.reasons.get(r.reason, 0) + 1

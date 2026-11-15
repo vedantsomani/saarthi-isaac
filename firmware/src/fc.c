@@ -262,9 +262,30 @@ static void estimator_update(fc_t *fc, const fcw_sensor_t *s, float dt)
         const fcw_odometry_t *o = &fc->odom;
         float age = s->time_us > o->time_us ? (float)(s->time_us - o->time_us) * 1e-6f : 0.0f;
         age = fc_clampf(age, 0.0f, 0.5f);
-        if (o->flags & 1u) {
+        /* Innovation gate (NEW): a velocity that disagrees with the inertial estimate by more than
+         * max(ODO_GATE, 4 sigma) is rejected, so ODOM_OK expires and position modes fall back.
+         * Recovery only on an explicit companion frame reset (tracking restarted): the new frame
+         * is re-anchored and the horizontal velocity re-initialised from odometry. */
+        int new_frame = !fc->have_odom || o->reset_counter != fc->odom_reset;
+        int rejected = 0;
+        if (!new_frame && (o->flags & 2u)) {
+            float dvx = o->vel_ned[0] - fc->vel.x, dvy = o->vel_ned[1] - fc->vel.y;
+            float gate = fmaxf(P(fc, ODO_GATE), 4.0f * o->vel_sigma_mps);
+            if (sqrtf(dvx * dvx + dvy * dvy) > gate) {
+                rejected = 1;
+                fc->odom_rejected++;
+                fc->odom_reject_run++;
+                fc->frontend.events |= FCM_EV_ODOM_REJECTED;
+            }
+        }
+        if (!rejected && (o->flags & 1u)) {
+            if (new_frame && fc->odom_reject_run > 0u && (o->flags & 2u)) {
+                fc->vel.x = o->vel_ned[0];   /* inertial velocity was unobserved: restart from odometry */
+                fc->vel.y = o->vel_ned[1];
+            }
+            fc->odom_reject_run = 0u;
             v3 measured = v3_make(o->pos_ned[0] + fc->vel.x * age, o->pos_ned[1] + fc->vel.y * age, 0.0f);
-            if (!fc->have_odom || o->reset_counter != fc->odom_reset) {
+            if (new_frame) {
                 fc->odom_offset = v3_make(fc->pos.x - measured.x, fc->pos.y - measured.y, 0.0f);
                 fc->odom_reset = o->reset_counter;
                 fc->frontend.events |= FCM_EV_ODOM_RESET;
