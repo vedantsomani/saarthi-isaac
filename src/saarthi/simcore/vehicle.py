@@ -159,6 +159,9 @@ class Vehicle:
         self.s = VehicleState(pos=start, q=q_from_euler(0.0, 0.0, yaw))
         self.rotor_omega = [0.0, 0.0, 0.0, 0.0]
         self.rotor_domega = [0.0, 0.0, 0.0, 0.0]
+        self._rotor_start = [0.0] * 4
+        self._rotor_target = [0.0] * 4
+        self._rotor_tau = [1.0] * 4
         self.rotor_health = [1.0, 1.0, 1.0, 1.0]   # thrust multiplier; 0 = failed
         self.rotor_stuck: list[float | None] = [None, None, None, None]
         self.battery = Battery(params.battery, soc)
@@ -202,13 +205,20 @@ class Vehicle:
                 target = 0.0
             current = self.rotor_omega[i]
             tau = p.tau_up if target > current else p.tau_down
-            new = target + (current - target) * math.exp(-dt / tau)
-            self.rotor_domega[i] = (new - current) / dt
-            self.rotor_omega[i] = new
+            self._rotor_start[i], self._rotor_target[i], self._rotor_tau[i] = current, target, tau
+
+    def _rotor_at(self, i: int, h: float) -> tuple[float, float]:
+        """Exact first-order rotor speed and its derivative at time h into the current step."""
+        w0, wt, tau = self._rotor_start[i], self._rotor_target[i], self._rotor_tau[i]
+        e = math.exp(-h / tau)
+        return wt + (w0 - wt) * e, -(w0 - wt) * e / tau
 
     # ------------------------------------------------------------ dynamics
-    def _derivative(self, pos: Vec, vel: Vec, q: Quat, omega: Vec, record: bool = False):
+    def _derivative(self, pos: Vec, vel: Vec, q: Quat, omega: Vec, record: bool = False, h: float | None = None):
         p = self.p
+        if h is not None:
+            for i in range(4):
+                self.rotor_omega[i], self.rotor_domega[i] = self._rotor_at(i, h)
         _, _, rho = self.env.air(pos[2])
         rho_ratio = rho / RHO0
         # Ground effect on the rotor plane (flat local surface under the vehicle).
@@ -303,10 +313,10 @@ class Vehicle:
         def add(a, b, h):
             return tuple(x + h * y for x, y in zip(a, b))
 
-        k1 = self._derivative(s.pos, s.vel, s.q, s.omega)
-        k2 = self._derivative(add(s.pos, k1[0], dt / 2), add(s.vel, k1[1], dt / 2), add(s.q, k1[2], dt / 2), add(s.omega, k1[3], dt / 2))
-        k3 = self._derivative(add(s.pos, k2[0], dt / 2), add(s.vel, k2[1], dt / 2), add(s.q, k2[2], dt / 2), add(s.omega, k2[3], dt / 2))
-        k4 = self._derivative(add(s.pos, k3[0], dt), add(s.vel, k3[1], dt), add(s.q, k3[2], dt), add(s.omega, k3[3], dt))
+        k1 = self._derivative(s.pos, s.vel, s.q, s.omega, h=0.0)
+        k2 = self._derivative(add(s.pos, k1[0], dt / 2), add(s.vel, k1[1], dt / 2), add(s.q, k1[2], dt / 2), add(s.omega, k1[3], dt / 2), h=dt / 2)
+        k3 = self._derivative(add(s.pos, k2[0], dt / 2), add(s.vel, k2[1], dt / 2), add(s.q, k2[2], dt / 2), add(s.omega, k2[3], dt / 2), h=dt / 2)
+        k4 = self._derivative(add(s.pos, k3[0], dt), add(s.vel, k3[1], dt), add(s.q, k3[2], dt), add(s.omega, k3[3], dt), h=dt)
 
         def comb(x, i):
             return tuple(x0 + dt / 6 * (a + 2 * b + 2 * c + d)
@@ -315,7 +325,7 @@ class Vehicle:
         s.pos, s.vel, s.omega = comb(s.pos, 0), comb(s.vel, 1), comb(s.omega, 3)
         s.q = q_normalize(comb(s.q, 2))
         # Post-step evaluation: specific force and angular acceleration for the IMUs.
-        _, acc, _, alpha = self._derivative(s.pos, s.vel, s.q, s.omega, record=True)
+        _, acc, _, alpha = self._derivative(s.pos, s.vel, s.q, s.omega, record=True, h=dt)
         self.accel_ned = acc
         self.alpha_body = alpha
         self.specific_force_body = q_rotate_inv(s.q, (acc[0], acc[1], acc[2] - G))
