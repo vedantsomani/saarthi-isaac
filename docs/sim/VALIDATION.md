@@ -41,10 +41,10 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-VAJ-4 | Rekeying (§11) | — | VAJRA has no rekey implementation | BLOCKED (not in VAJRA) | — |
 | R-VAJ-5 | ProVerif models run (§11) | — | ProVerif not installed | NOT RUN | queries listed in VAJRA_INTEGRATION.md |
 | R-CAM-1 | Scene-dependent onboard camera, calibration, timestamps (§14) | `render/camera.py` | render checks (`logs/render_check`), intrinsics in every Frame, exposure-midpoint stamps | PASS | no motion blur / rolling shutter / auto-exposure |
-| R-CAM-2 | 720p30 camera, p95 capture→display ≤ 100 ms (§16) | async post stage | 30-min soak: 42,361 FPV frames (23.5 fps shown), p95 34.9 ms | PASS for latency; FAIL for 30 fps display rate | display rate limited by CPU post stage |
+| R-CAM-2 | 720p30 camera, p95 capture→display ≤ 100 ms (§16) | async post stage | flying soak: 45,816 FPV frames (25.5 fps shown), p95 24.7 ms; nav camera 30 Hz into VO (45,820 frames) | PASS for latency; FAIL for 30 fps FPV display rate | display rate limited by CPU post stage |
 | R-GUI-1 | Quick Start, Flight, Telemetry, Engineering, Network, Analysis (§15) | `saarthi/app` | `--smoke` scripted walkthrough, 19 steps: telemetry tab, takeoff, 5 camera views, camera feed, 6 fault injections, VAJRA panel, debug truth, pause/step/resume, record→Analysis→scrub→export, reset, parachute request, back to Quick Start, second session (indoor); screenshots in `logs/smoke/<run>/`; 0 tracebacks | PASS (scripted; found and fixed: Takeoff never armed, Telemetry plot length mismatch, Panda window lost its parent on a second session) | no human usability test; Qt window grabs show the native 3D area black (view captured separately) |
-| R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | PERFORMANCE.md (soak: 67.1 FPS mean, p95 22.0 ms, p99 76.5 ms) | FAIL (marginal p95; p99 includes a battery-throttling window) | CPU-bound Python frame loop |
-| R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s | first attempt ended at ~22 min with no crash record (window closed; cause unknown); second attempt completed 1,800 s, no crash, RTF 0.984 | PASS after memory fix (recording buffer grew ~80 MB → now spills to disk) | one throttling window on battery |
+| R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | flying acceptance soak: 93.8 FPS, p95 14.8 ms, p99 17.3 ms (AC) | PASS (AC power; battery throttling observed separately) | CPU-bound Python frame loop |
+| R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s, OFFBOARD route | five soak attempts: #1 ended at ~22 min, window closed, cause unknown; #2 parked aircraft (arming bug); #3 tree strike at 69 s; #4 crash at 27.7 min past the rendered ground edge (F-5); #5 full 30 min flying, no crash, memory flat, RTF 0.998 | PASS (attempt #5, after three defects fixed) | — |
 | R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | — | NOT RUN | — |
 | R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb | PASS | visual approximation; no CAD |
 | R-MAP-1 | Bennett environment labelled honestly (§13) | `worlds.bennett` | label in UI and docs | PASS | not a survey |
@@ -85,4 +85,8 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
   and the controller ran away into the ground at t = 1,672 s. Fixed: 3 km rendered ground, a
   `left_world_extent` event, and a repeatable OFFBOARD benchmark route. Lesson recorded: physics and
   rendering must share *all* geometry, including the ground extent, not just the obstacle list.
+- **F-6 (navigation, open):** over the 30-min flying soak the true height drifted 4.7 → 3.5 m against a 5 m
+  OFFBOARD setpoint: the firmware's altitude is baro-only, so the (provisional) baro drift accumulates. The
+  declared downward rangefinder is used only by the companion. Recommend fusing rangefinder height (with
+  terrain-change gating) in the firmware estimator for low-altitude GPS-denied flight.
 - **F-4 (camera mount):** with the provisional FPV position the front prop discs enter the upper image corners.

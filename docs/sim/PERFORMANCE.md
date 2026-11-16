@@ -43,7 +43,16 @@ second table.
 | Run | World | Power | Duration | FPS mean | Frame p50 / p95 / p99 ms | > 50 ms | RTF mean | FPV shown | Capture→display p95 | Airborne |
 |---|---|---|---|---|---|---|---|---|---|---|
 | fixed benchmark | Bennett campus | AC | 60 s | 85.3 | 11.2 / 16.4 / 18.8 | 1 | 0.998 | 1,726 (28.8 fps) | 26.2 ms | yes, 6.1 m |
-| flying 30-min soak | Bennett campus | see below | 1,800 s | pending | | | | | | |
+| stick-pattern soak | Bennett campus | AC | 1,800 s | 75.3 | 13.2 / 19.0 / 21.8 | 32 | 0.999 | 44,683 | 29.5 ms | no: tree strike at t = 69 s (benchmark pattern wandered) |
+| stick-pattern soak | test range | AC | 1,800 s | 91.3 | 10.4 / 15.7 / 19.0 | 30 | 0.998 | 45,708 | 26.4 ms | 27.7 min, then crash past the rendered ground edge (finding F-5, fixed) |
+| **OFFBOARD 20 m circle soak (acceptance run)** | test range | AC | 1,800 s | **93.8** | **10.3 / 14.8 / 17.3** | 30 | **0.998** (min 0.916) | 45,816 (25.5 fps) | **24.7 ms** | **yes, 99.9 % of samples, 1,786 m flown** |
+
+Acceptance soak detail (`logs/bench/interactive_test_range_Balanced_20261116_073033.json`, recording
+`logs/sim/gui_test_range_20261116_073033`): OFFBOARD for all 58 trend samples; companion VO 45,789 OK / 31 not
+OK, 0 resets, odometry the navigation source 100 % of the time; max horizontal estimate error 5.6 m (0.3 % of
+distance flown), final 4.3 m; rolling p95 13.9–15.6 ms throughout; working set 412–454 MB (flat); GPU ≤ 45 °C,
+≤ 558 MiB; zero tracebacks. True height drifted 4.7 → 3.5 m against the 5 m setpoint (provisional baro drift
+model accumulating in the baro-fused altitude; rangefinder is not fused by the firmware).
 
 Parked soak detail (30 s trend samples in `logs/bench/interactive_bennett_Balanced_20261116_053303.json`):
 steady-state rolling p95 18–24 ms and RTF 1.00 for 1,680 of 1,800 s. One degraded window, t ≈ 700–830 s
@@ -75,17 +84,18 @@ Panda3D probe also moved from 540 to 383 FPS), so single runs should not be comp
 | + companion VO with headless nav-camera rendering | 2.1–3.9× |
 | Legacy single-sensor SITL (`run_sitl.py`) | ≈ 7× |
 
-## Against the brief's provisional targets
+## Against the brief's provisional targets (acceptance soak, AC power)
 
 | Target | Result | Status |
 |---|---|---|
-| 1080p ≈ 60 FPS, Balanced, telemetry + recording | 67 FPS mean over 30 min (Camera panel open) | PASS (mean) |
-| p95 ≤ 20 ms, p99 ≤ 33.3 ms | soak p95 22.0 ms, p99 76.5 ms (p99 includes the battery-throttling window); steady-state rolling p95 18–24 ms | FAIL (marginal p95; p99 dominated by the throttling episode) |
-| 720p camera at 30 captured fps, p95 capture→display ≤ 100 ms | 42,361 frames / 1,800 s = 23.5 fps shown on average; p95 34.9 ms | latency PASS; rate FAIL (display limited by frame-loop CPU budget) |
-| Fixed steps, RTF ≈ 1.0 interactive | mean 0.984; 1.00 outside the throttling window; overload frames counted | PASS with documented exception |
+| 1080p ≈ 60 FPS, Balanced, telemetry + recording, flying | 93.8 FPS mean over 30 min, Camera panel open | PASS |
+| p95 ≤ 20 ms, p99 ≤ 33.3 ms; stalls reported separately | p95 14.8 ms, p99 17.3 ms; 30 frames > 50 ms (max 178 ms) | PASS |
+| 720p camera at 30 captured fps, p95 capture→display ≤ 100 ms | 45,816 frames shown / 1,800 s = 25.5 fps; p95 24.7 ms | latency PASS; 30 fps display rate FAIL (CPU post stage) |
+| Fixed steps, RTF ≈ 1.0 interactive | mean 0.998 (min 0.916); 33 overload frames counted | PASS |
 | Visual Quality 1440p30 | not run | NOT RUN |
 | Headless ≥ real time | 2.1–4.8× | PASS |
-| 30-min run without crash or unbounded memory growth | no crash; memory growth found and fixed | PASS after fix (see verification) |
+| 30-min run without crash or unbounded memory growth | flying, no crash, memory flat after the recorder fix | PASS |
+| On battery | earlier parked soak showed a throttling window (RTF 0.72 for ~2 min) on battery | not an acceptance condition; reported |
 
 Largest remaining cost: Python-side FPV post-processing and GPU→RAM copies in the frame thread. Next
 optimisation (not done): move distortion + noise into a GPU fragment shader and read back only the final
