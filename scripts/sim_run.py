@@ -22,8 +22,12 @@ def main() -> int:
     ap.add_argument("--seed", type=int)
     ap.add_argument("--duration", type=float)
     ap.add_argument("--output", type=Path)
+    ap.add_argument("--environment", help="override the scenario's environment preset")
     a = ap.parse_args()
     sc = Scenario.load(a.scenario)
+    if a.environment:
+        sc.environment = a.environment
+        sc.name = f"{sc.name}_{a.environment}"
     if a.seed is not None:
         sc.seed = a.seed
     if a.duration is not None:

@@ -1,9 +1,11 @@
 # Desktop simulator: compact project state
 
 Branch `sim-desktop` (from `main` 2977ea4), not pushed. Updated in place; newest facts win.
-Models: coordinator Claude Opus 5.5 (host default; a Haiku coordinator was not selectable). Workers run on
-Haiku via the Agent tool: H1 research (simulator comparison), H3 VAJRA/netsim, H3 safety/parachute/SE050. No
-Sonnet escalations. Token/cost totals are not observable by the coordinator: unknown.
+Models: coordinator Claude Opus 5.5 (host default; a Haiku coordinator was not selectable). Three workers
+were launched with the Agent tool's `model: haiku` setting (requested; the model actually served was not
+independently verified): H1 research (simulator comparison) 103,764 tokens; H3 VAJRA/netsim 251,574 tokens;
+H3 safety/parachute/SE050 285,915 tokens (totals reported by the host's task notifications). No Sonnet
+escalations. Coordinator token usage and all costs: unknown (not observable).
 
 ## Confirmed facts (source)
 - Laptop: Galaxy Book6 Ultra, Core Ultra 7 356H 16C, 31.4 GB RAM, RTX 5070 Laptop 8151 MiB, driver 616.92,

@@ -73,6 +73,8 @@ class CompanionOdometry:
         self.reset_counter = 0
         self.lost_since: float | None = None
         self.reset_after_lost_s = reset_after_lost_s
+        self._rejected_since = None
+        self._last_forced_reset = -1e9
         self.min_quality = 30          # publish gate (PROVISIONAL tuning)
         self.min_tracked_publish = 25
         self.stats = CompanionStats()
@@ -171,6 +173,21 @@ class CompanionOdometry:
             self.reset_counter += 1          # tracking was lost: start a new odometry frame (FC re-anchors)
             self.stats.resets += 1
         self.lost_since = None
+        # Gate-latch recovery (PROVISIONAL policy): if the FC keeps rejecting our healthy output
+        # (ODOM_OK clear for > 1 s while we publish), start a new odometry frame (at most every 5 s) so the
+        # FC re-anchors and re-initialises velocity from VO. Trade-off: this trusts VO over a drifted
+        # inertial estimate, which is wrong if VO itself is confidently wrong (finding F-1).
+        odom_ok = bool(actuator.status & 0x100)
+        if odom_ok or self.reset_counter == 0 and self.stats.ok == 0:
+            self._rejected_since = None
+        elif self._rejected_since is None:
+            self._rejected_since = frame.t_capture
+        elif frame.t_capture - self._rejected_since > 1.0 and frame.t_capture - self._last_forced_reset > 5.0:
+            self.reset_counter += 1
+            self.stats.resets += 1
+            self.stats.reasons["fc_rejecting_forced_reset"] = self.stats.reasons.get("fc_rejecting_forced_reset", 0) + 1
+            self._last_forced_reset = frame.t_capture
+            self._rejected_since = None
         self.stats.ok += 1
         self.pos[0] += r.disp_ned[0]
         self.pos[1] += r.disp_ned[1]

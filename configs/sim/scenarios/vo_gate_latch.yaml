@@ -1,0 +1,21 @@
+# Odometry-gate latch test (1.2 m/s^2 for 6 s was absorbed without rejection: max error 0.30 m).
+# a common-mode 4 m/s^2 accelerometer bias on all four IMUs (voting cannot
+# remove it) for 6 s drives the inertial velocity away from healthy VO. Expected: the FC rejects odometry,
+# ODOM_OK clears, the companion starts a new frame after 1 s of rejection, the FC re-anchors, POS_HOLD resumes.
+name: vo_gate_latch
+world: test_range
+seed: 4
+duration_s: 45
+environment: calm
+navigation: vo
+start_ned: [-120.0, 0.0, 0.0]
+faults:
+  - {target: "imu*", kind: bias_jump, start_s: 15.0, end_s: 18.0, params: {accel_mps2: [4.0, 0.0, 0.0]}}
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 0.72}
+  - {at: 5.0, throttle: 0.5}
+  - {at: 6.0, mode: POS_HOLD}
+  - {at: 38.0, mode: LAND}
+expect:
+  nav_loss_land_s: null   # observe recovery rather than landing

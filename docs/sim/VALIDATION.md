@@ -42,7 +42,7 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-VAJ-5 | ProVerif models run (§11) | — | ProVerif not installed | NOT RUN | queries listed in VAJRA_INTEGRATION.md |
 | R-CAM-1 | Scene-dependent onboard camera, calibration, timestamps (§14) | `render/camera.py` | render checks (`logs/render_check`), intrinsics in every Frame, exposure-midpoint stamps | PASS | no motion blur / rolling shutter / auto-exposure |
 | R-CAM-2 | 720p30 camera, p95 capture→display ≤ 100 ms (§16) | async post stage | 30-min soak: 42,361 FPV frames (23.5 fps shown), p95 34.9 ms | PASS for latency; FAIL for 30 fps display rate | display rate limited by CPU post stage |
-| R-GUI-1 | Quick Start, Flight, Telemetry, Engineering, Network, Analysis (§15) | `saarthi/app` | exercised by scripted benchmark sessions; manual walkthrough by the owner NOT RUN | PASS (scripted) | no human usability test |
+| R-GUI-1 | Quick Start, Flight, Telemetry, Engineering, Network, Analysis (§15) | `saarthi/app` | `--smoke` scripted walkthrough, 19 steps: telemetry tab, takeoff, 5 camera views, camera feed, 6 fault injections, VAJRA panel, debug truth, pause/step/resume, record→Analysis→scrub→export, reset, parachute request, back to Quick Start, second session (indoor); screenshots in `logs/smoke/<run>/`; 0 tracebacks | PASS (scripted; found and fixed: Takeoff never armed, Telemetry plot length mismatch, Panda window lost its parent on a second session) | no human usability test; Qt window grabs show the native 3D area black (view captured separately) |
 | R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | PERFORMANCE.md (soak: 67.1 FPS mean, p95 22.0 ms, p99 76.5 ms) | FAIL (marginal p95; p99 includes a battery-throttling window) | CPU-bound Python frame loop |
 | R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s | first attempt ended at ~22 min with no crash record (window closed; cause unknown); second attempt completed 1,800 s, no crash, RTF 0.984 | PASS after memory fix (recording buffer grew ~80 MB → now spills to disk) | one throttling window on battery |
 | R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | — | NOT RUN | — |
@@ -58,6 +58,11 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | vo_tracking_loss | 2 | hover, 4 s blackout | 1.23 m | 1.15 m | 2.33 m | fallback + recovery as designed |
 | vo_indoor | 3 | 6 m box, 2.5 m AGL | 0.68 m | 0.22 m | 0.22 m | — |
 | vo_low_light | 1 | (square requested) | 6.7 m | 6.7 m | 7.2 m | VO refused all frames; mission landed at 9 s |
+| vo_square + gusty | 1 | 20 m square | 1.92 m | 0.55 m | 0.70 m | 91 odometry samples gated out, no fallback |
+| vo_square + fog | 1 | 20 m square | 1.91 m | 0.58 m | 0.64 m | 72 gated out (fog is visual-only) |
+| vo_square + disturbed_sensors | 1 | 20 m square | 3.42 m | 0.33 m | 0.25 m | 498 gated out (~18 %); no latch |
+| vo_gate_latch (1.2 m/s² common accel bias, 6 s) | 4 | hover | 0.30 m | 0.04 m | 0.29 m | absorbed by continuous VO correction, no rejection |
+| vo_gate_latch (4 m/s² common accel bias, 3 s) | 4 | hover | 5.13 m | 4.89 m | 1.16 m | gate latched → ALT_HOLD at 16 s; companion forced frame reset → POS_HOLD at 17.5 s; estimate keeps a 4.9 m offset (no absolute reference to remove it) |
 
 ## Findings raised by the simulator
 

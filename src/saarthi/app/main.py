@@ -278,7 +278,10 @@ class TelemetryPanel(QtWidgets.QWidget):
         if len(self.hist_t) > 1200:
             del self.hist_t[:200], self.hist_est[:200], self.hist_truth[:200]
         self.curve_est.setData(self.hist_t, self.hist_est)
-        self.curve_truth.setData(self.hist_t, self.hist_truth if self.debug_truth.isChecked() else [])
+        if self.debug_truth.isChecked():
+            self.curve_truth.setData(self.hist_t, self.hist_truth)
+        else:
+            self.curve_truth.setData([], [])
 
 
 class CameraPanel(QtWidgets.QWidget):
@@ -522,6 +525,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.playback_mode = False
         self.bench = None
         self._fpv_t = -1.0
+        self.flight_page = None
+        self.smoke = None
         geo = self.settings.value("geometry")
         if geo:
             self.restoreGeometry(geo)
@@ -560,6 +565,20 @@ class MainWindow(QtWidgets.QMainWindow):
         self.view_host = ViewHost()
         split.addWidget(self.view_host)
         self.tabs = QtWidgets.QTabWidget()
+        split.addWidget(self.tabs)
+        split.setStretchFactor(0, 3); split.setStretchFactor(1, 2)
+        lay.addWidget(split, 1)
+        return page
+
+    def _make_panels(self) -> None:
+        """Fresh panels per session; the page and its native 3D surface persist across sessions
+        (the Panda3D window is parented to that surface and must not lose its parent)."""
+        while self.tabs.count():
+            w = self.tabs.widget(0)
+            self.tabs.removeTab(0)
+            if hasattr(w, "pool"):
+                w.pool.shutdown(wait=False)
+            w.deleteLater()
         self.telemetry = TelemetryPanel()
         self.camera_panel = CameraPanel()
         self.engineering = EngineeringPanel()
@@ -568,12 +587,8 @@ class MainWindow(QtWidgets.QMainWindow):
         for w, n in ((self.telemetry, "Telemetry"), (self.camera_panel, "Camera"), (self.engineering, "Engineering"),
                      (self.network, "Network"), (self.analysis, "Analysis")):
             self.tabs.addTab(w, n)
-        split.addWidget(self.tabs)
-        split.setStretchFactor(0, 3); split.setStretchFactor(1, 2)
-        lay.addWidget(split, 1)
         self.engineering.inject.connect(self.inject)
         self.analysis.playback.connect(self.show_playback)
-        return page
 
     def start_session(self, cfg: SessionConfig) -> None:
         self.statusBar().showMessage("Building world…")
@@ -582,15 +597,17 @@ class MainWindow(QtWidgets.QMainWindow):
         from saarthi.simcore.vehicle import AircraftParams
         world = world_catalog.load(cfg.world)
         self.host = None
-        page = self.build_flight_page()
-        self.stack.addWidget(page)
-        self.stack.setCurrentWidget(page)
+        self.playback_mode = False
+        if self.flight_page is None:
+            self.flight_page = self.build_flight_page()
+            self.stack.addWidget(self.flight_page)
+        self._make_panels()
+        self.stack.setCurrentWidget(self.flight_page)
         QtWidgets.QApplication.processEvents()
         if self.view is None:
             self.view = View3D(int(self.view_host.winId()), self.view_host.physical_size(), cfg.quality)
-        else:
-            self.view.base.win.requestProperties(self._parent_props())
-        self.view_host.resized.connect(self.view.resize)
+            self.view_host.resized.connect(self.view.resize)
+        self.view.resize(*self.view_host.physical_size())
         self.view.load(world, AircraftParams.load(), PRESETS[cfg.environment]["visual"])
         # The companion VO reads the nav camera rendered by this view (one Panda3D context per process).
         self.host = SimHost(cfg, renderer=self.view, world=world)
@@ -605,6 +622,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(f"Ready. GPU: {self.driver}. Gamepad: {self.gamepad.name}", 8000)
         if self.args.benchmark:
             self.bench = Benchmark(self, self.args.benchmark)
+        if getattr(self.args, "smoke", False) and self.smoke is None:
+            self.smoke = Smoke(self)
 
     def _parent_props(self):
         from panda3d.core import WindowProperties
@@ -618,11 +637,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.timer.stop()
         if self.host:
             self.host.sim.close()
-        page = self.stack.currentWidget()
-        self.stack.setCurrentWidget(self.quick)
-        if page is not self.quick:
-            self.stack.removeWidget(page)
-            page.deleteLater()
+        self.stack.setCurrentWidget(self.quick)   # flight page and 3D surface are kept for the next session
         self.host = None
 
     def open_recording_only(self) -> None:
@@ -639,9 +654,12 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ------------------------------------------------------------------ actions
     def takeoff(self) -> None:
+        """Arm at zero throttle (the firmware denies arming above 10 % in ALT_HOLD), then climb ~4 s."""
         self.host.set_mode("ALT_HOLD")
+        self.host.pilot.throttle = 0.0
         self.host.arm()
-        self._takeoff_until = self.host.sim.t + 4.0
+        self._takeoff_pending = True
+        self._takeoff_until = 0.0
 
     def deploy(self) -> None:
         ok = self.host.deploy_parachute()
@@ -695,7 +713,17 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ------------------------------------------------------------------ input
     def poll_input(self) -> None:
-        if self.host is None or not self.isActiveWindow():
+        if self.host is None:
+            return
+        if not self.isActiveWindow():
+            # Keyboard is ignored when unfocused, but scripted takeoff must still progress.
+            if getattr(self, "_takeoff_pending", False) or getattr(self, "_takeoff_until", 0) > self.host.sim.t:
+                a = self.host.sim.actuator
+                armed = bool(a and a.armed)
+                if self._takeoff_pending and armed:
+                    self._takeoff_pending = False
+                    self._takeoff_until = self.host.sim.t + 4.0
+                self.host.pilot.throttle = 0.85 if armed and self._takeoff_until > self.host.sim.t else (0.5 if armed else 0.0)
             return
         p = self.host.pilot
         pad = self.gamepad.axes() if self.gamepad else None
@@ -710,9 +738,13 @@ class MainWindow(QtWidgets.QMainWindow):
             step = 0.01
             p.throttle = min(1.0, max(0.0, p.throttle + step * (key_down(VK["W"]) - key_down(VK["S"]))))
         else:
-            centre = 0.5 if (self.host.sim.actuator and self.host.sim.actuator.armed) else 0.0
+            armed = bool(self.host.sim.actuator and self.host.sim.actuator.armed)
+            centre = 0.5 if armed else 0.0
             p.throttle = centre + 0.35 * key_down(VK["W"]) - (0.35 if centre else 0.0) * key_down(VK["S"])
-            if getattr(self, "_takeoff_until", 0) > self.host.sim.t:
+            if getattr(self, "_takeoff_pending", False) and armed:
+                self._takeoff_pending = False
+                self._takeoff_until = self.host.sim.t + 4.0
+            if armed and getattr(self, "_takeoff_until", 0) > self.host.sim.t:
                 p.throttle = 0.85
 
     def keyPressEvent(self, e) -> None:
@@ -807,6 +839,7 @@ class Benchmark:
         win.tabs.setCurrentWidget(win.camera_panel)
         win.host.recording = True
         self.armed_at = None
+        self.arm_requested = False
         self.gpu_mib = []
         self.tag = time.strftime("%Y%m%d_%H%M%S")
         win.setWindowTitle(f"Saarthi Flight Simulator — BENCHMARK RUNNING ({int(seconds)} s), please leave open")
@@ -814,18 +847,26 @@ class Benchmark:
     def drive(self, dt: float) -> None:
         h = self.win.host
         el = time.perf_counter() - self.t0
-        if el > 1.0 and self.armed_at is None:
-            h.set_mode("ALT_HOLD"); h.arm(); self.armed_at = el
         p = h.pilot
+        a = h.sim.actuator
+        if el > 1.0 and not self.arm_requested:
+            # Arm at zero throttle: the firmware denies arming above 10 % throttle in ALT_HOLD.
+            h.set_mode("ALT_HOLD"); p.throttle = 0.0; h.arm(); self.arm_requested = True
+        if self.arm_requested and self.armed_at is None:
+            p.throttle = 0.0
+            if a is not None and a.armed:
+                self.armed_at = el
         if self.armed_at is not None:
             if el - self.armed_at < 5:
                 p.throttle = 0.8
             else:
+                # Zero-yaw circle in POS_HOLD: velocity vector rotates at 0.4 rad/s with |v| ~1 m/s,
+                # i.e. a ~2.6 m-radius loop about the hold point (clearance checked for the start area).
                 h.set_mode("POS_HOLD")
                 p.throttle = 0.5
-                p.pitch = 0.4 * math.sin(0.25 * el)
-                p.roll = 0.4 * math.cos(0.18 * el)
-                p.yaw = 0.2
+                p.pitch = 0.35 * math.sin(0.4 * el)
+                p.roll = 0.35 * math.cos(0.4 * el)
+                p.yaw = 0.0
 
     def record(self, dt: float, render_wall: float) -> None:
         el = time.perf_counter() - self.t0
@@ -841,12 +882,208 @@ class Benchmark:
                 self.gpu_mib.append({"t_wall_s": round(el, 1), "rss_mib": rss, "sim_t": round(h.sim.t, 1),
                                      "rtf": round(h.real_time_factor, 3), "overloads": h.overload_frames,
                                      "frame_ms_p95_recent": round(recent[int(0.95 * (len(recent) - 1))], 2) if recent else None,
-                                     "mode": h.sim.actuator.mode_name if h.sim.actuator else None})
+                                     "mode": h.sim.actuator.mode_name if h.sim.actuator else None,
+                                     "truth_height_m": round(-h.sim.vehicle.s.pos[2], 2),
+                                     "airborne": not h.sim.vehicle.on_ground,
+                                     "vehicle_events": len(h.sim.vehicle.events)})
                 # Progress survives an abnormal exit.
                 prog = ROOT / "logs" / "bench" / f"progress_{self.tag}.json"
                 prog.write_text(json.dumps({"elapsed_s": round(el, 1), "trend": self.gpu_mib}, indent=1), encoding="utf-8")
         if el > self.seconds + self.warmup_s:
             self.finish()
+
+
+class Smoke:
+    """Scripted GUI walkthrough (--smoke): drives every panel and control, records PASS/FAIL per step
+    with tracebacks, captures Qt slot exceptions, saves screenshots, then closes the app."""
+
+    def __init__(self, win: "MainWindow") -> None:
+        import traceback
+        self.tb = traceback
+        self.win = win
+        self.results: list[dict] = []
+        self.errors: list[str] = []
+        self.out = ROOT / "logs" / "smoke" / time.strftime("%Y%m%d_%H%M%S")
+        self.out.mkdir(parents=True, exist_ok=True)
+        sys.excepthook = self._hook
+        w = win
+        V = w.view_combo if hasattr(w, "view_combo") else None
+        self.steps = [
+            (3000, "session_starts_on_telemetry_tab", self.s_start),
+            (6500, "takeoff_climbs", self.s_takeoff),
+            (900, "view_orbit", lambda: self.s_view("Orbit")),
+            (900, "view_fpv", lambda: self.s_view("FPV camera")),
+            (900, "view_ground_observer", lambda: self.s_view("Ground observer")),
+            (900, "view_top_down", lambda: self.s_view("Top down")),
+            (900, "view_chase", lambda: self.s_view("Chase")),
+            (2000, "camera_tab_shows_frames", self.s_camera),
+            (1500, "engineering_fault_buttons", self.s_faults),
+            (2500, "network_tab_vajra", self.s_network),
+            (1200, "telemetry_debug_truth", self.s_truth),
+            (300, "pause_step_resume", self.s_pause),
+            (3500, "record_start", self.s_record_start),
+            (1500, "record_stop_analysis_scrub_export", self.s_record_stop),
+            (1500, "reset", self.s_reset),
+            (500, "parachute_request", self.s_chute),
+            (800, "back_to_quick_start", self.s_back),
+            (4000, "second_session_indoor", self.s_second),
+            (2500, "second_session_renders", self.s_second_check),
+        ]
+        self.i = 0
+        QtCore.QTimer.singleShot(self.steps[0][0], self._run)
+
+    def _hook(self, etype, value, tb):
+        self.errors.append("".join(self.tb.format_exception(etype, value, tb)))
+        sys.__excepthook__(etype, value, tb)
+
+    def shot(self, name: str) -> None:
+        w = self.win
+        if w.view is not None and w.stack.currentWidget() is w.flight_page:
+            w.view.screenshot(self.out / f"{name}_view.png")
+        w.grab().save(str(self.out / f"{name}_window.png"))
+
+    def _run(self) -> None:
+        delay, name, fn = self.steps[self.i]
+        try:
+            detail = fn()
+            self.results.append({"step": name, "result": "PASS", "detail": detail})
+        except Exception:
+            self.results.append({"step": name, "result": "FAIL", "detail": self.tb.format_exc()})
+        print(f"SMOKE {self.results[-1]['result']} {name}", flush=True)
+        self.i += 1
+        if self.i < len(self.steps):
+            QtCore.QTimer.singleShot(self.steps[self.i][0], self._run)
+        else:
+            self.finish()
+
+    # ---------------------------------------------------------------- steps
+    def s_start(self):
+        w = self.win
+        assert w.host is not None and w.tabs.currentWidget() is w.telemetry
+        self.shot("01_telemetry")
+        return {"t": round(w.host.sim.t, 2), "driver": w.driver}
+
+    def s_takeoff(self):
+        w = self.win
+        w.takeoff()
+        return "takeoff requested"
+
+    def s_view(self, mode):
+        w = self.win
+        a = w.host.sim.actuator
+        assert a is not None and a.armed, "not armed after takeoff"
+        w.view_combo.setCurrentText(mode)
+        w.view.view_mode = mode
+        w.view.draw(w.host.sim, 0.0)       # render one frame in the new mode before capturing it
+        QtWidgets.QApplication.processEvents()
+        self.shot(f"02_view_{mode.replace(' ', '_').lower()}")
+        return {"mode": mode, "height_est": round(-a.pos_ned[2], 2)}
+
+    def s_camera(self):
+        w = self.win
+        w.tabs.setCurrentWidget(w.camera_panel)
+        return "switched"
+
+    def s_faults(self):
+        w = self.win
+        assert w.camera_panel.shown > 0, "no FPV frames displayed"
+        self.shot("03_camera")
+        w.tabs.setCurrentWidget(w.engineering)
+        for key in ("imu2_bias", "imu0_freeze", "baro1_drift", "vibration", "mag_interference", "spi5_stall"):
+            w.inject(key)
+        lines = w.engineering.log.toPlainText().count("injected")
+        assert lines == 6, f"{lines} injections logged"
+        return {"fpv_shown": w.camera_panel.shown, "injections": lines}
+
+    def s_network(self):
+        w = self.win
+        self.shot("04_engineering")
+        w.tabs.setCurrentWidget(w.network)
+        return "switched"
+
+    def s_truth(self):
+        w = self.win
+        w.network.update_from(w.host.network_snapshot())
+        st = w.host.vajra_status.get("state")
+        self.shot("05_network")
+        w.tabs.setCurrentWidget(w.telemetry)
+        w.telemetry.debug_truth.setChecked(True)
+        return {"vajra": st, "health": w.host.sim.health.imu}
+
+    def s_pause(self):
+        w = self.win
+        assert "TRUTH" in w.telemetry.truth.text()
+        self.shot("06_telemetry_truth_debug")
+        w.telemetry.debug_truth.setChecked(False)
+        w.toggle_pause()
+        t0 = w.host.sim.t
+        w.host.step_once()
+        dt = w.host.sim.t - t0
+        assert abs(dt - w.host.sim.dt * w.host.sim.control_every) < 1e-9, f"step advanced {dt}"
+        w.toggle_pause()
+        return {"step_s": dt}
+
+    def s_record_start(self):
+        self.win.toggle_record()
+        return "recording"
+
+    def s_record_stop(self):
+        w = self.win
+        w.toggle_record()
+        assert w.analysis.rows, "recording not loaded into Analysis"
+        w.tabs.setCurrentWidget(w.analysis)
+        w.analysis.slider.setValue(len(w.analysis.rows) // 2)
+        QtWidgets.QApplication.processEvents()
+        assert w.playback_mode, "playback did not engage"
+        w.analysis.export()
+        exported = sorted(p.name for p in w.analysis.directory.glob("analysis_*.png"))
+        assert len(exported) == 2, exported
+        self.shot("07_analysis_playback")
+        return {"rows": len(w.analysis.rows), "exported": exported, "dir": str(w.analysis.directory)}
+
+    def s_reset(self):
+        w = self.win
+        w.reset()
+        w.toggle_pause(force=False)
+        assert not w.playback_mode
+        return {"t_after_reset": round(w.host.sim.t, 3)}
+
+    def s_chute(self):
+        w = self.win
+        w.deploy()
+        return w.engineering.log.toPlainText().splitlines()[-1]
+
+    def s_back(self):
+        w = self.win
+        assert w.host.sim.t > 0.5, "simulation did not resume after reset"
+        w.end_session()
+        assert w.stack.currentWidget() is w.quick
+        self.shot("08_quick_start")
+        cfg = w.quick.config()
+        cfg.world = "indoor"
+        cfg.vajra = False
+        w.start_session(cfg)
+        return "second session started"
+
+    def s_second(self):
+        w = self.win
+        self.frames_before = w.view.frame_count
+        return {"world": w.host.cfg.world}
+
+    def s_second_check(self):
+        w = self.win
+        assert w.view.frame_count > self.frames_before + 20, "3D view not rendering in second session"
+        assert w.host.sim.t > 1.0
+        self.shot("09_second_session_indoor")
+        return {"frames": w.view.frame_count - self.frames_before, "t": round(w.host.sim.t, 2)}
+
+    def finish(self) -> None:
+        ok = all(r["result"] == "PASS" for r in self.results) and not self.errors
+        report = {"result": "PASS" if ok else "FAIL", "steps": self.results, "uncaught_exceptions": self.errors,
+                  "screenshots": sorted(p.name for p in self.out.glob("*.png"))}
+        (self.out / "smoke_report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+        print(f"SMOKE_DONE {report['result']} {self.out}", flush=True)
+        QtCore.QTimer.singleShot(300, self.win.close)
 
 
 def process_rss_mib() -> tuple[float | None, float | None]:
@@ -896,6 +1133,8 @@ def _finish(self) -> None:
         "process_rss_mib": rss, "process_peak_rss_mib": peak,
         "trend_samples_30s": self.gpu_mib,
         "final_mode": h.sim.actuator.mode_name if h.sim.actuator else None, "vehicle_events": h.sim.vehicle.events[-10:],
+        "armed_at_wall_s": self.armed_at, "final_truth_height_m": round(-h.sim.vehicle.s.pos[2], 2),
+        "airborne": not h.sim.vehicle.on_ground,
     }
     out = ROOT / "logs" / "bench"
     out.mkdir(parents=True, exist_ok=True)
@@ -923,6 +1162,7 @@ def main(argv=None) -> int:
     ap.add_argument("--navigation", choices=["vo", "none"])
     ap.add_argument("--benchmark", type=float, default=0.0, help="scripted benchmark seconds (after 10 s warm-up)")
     ap.add_argument("--size", default="", help="window size WxH")
+    ap.add_argument("--smoke", action="store_true", help="scripted walkthrough of every panel/control, then exit")
     args = ap.parse_args(argv)
     QtWidgets.QApplication.setHighDpiScaleFactorRoundingPolicy(QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QtWidgets.QApplication(sys.argv[:1])

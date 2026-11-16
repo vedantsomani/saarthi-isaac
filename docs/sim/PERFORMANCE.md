@@ -20,6 +20,16 @@ firmware SITL at 1 kHz, 8 sensor instances, G474 model, parachute model, compani
 camera, VAJRA telemetry at 5 Hz over the emulated mesh, recording at 50 Hz, Camera panel showing the
 1280×720 FPV feed (worst case for the frame loop).
 
+**Correction (found during review):** every benchmark run in the first table below, including the first
+completed 30-minute soak, measured a **parked** aircraft. The benchmark script requested arming at 80 %
+throttle and the firmware correctly denied it (arming requires ≤ 10 % throttle in ALT_HOLD), so the vehicle
+sat on its gear (true height 0.2 m for all 1,781 s). The simulation, sensors, firmware, VO, VAJRA, rendering
+and camera workload ran in full, but ground contact was active and the camera views were static. The script
+was fixed (arm at zero throttle, climb after the firmware reports armed) and the flying runs are in the
+second table.
+
+### Parked-aircraft runs (workload valid, not a flight)
+
 | Run | World | Power | Duration | FPS mean | Frame p50 / p95 / p99 ms | > 50 ms | RTF mean (min) | FPV shown | Capture→display p95 |
 |---|---|---|---|---|---|---|---|---|---|
 | initial build | test range | battery | 40 s | 14.5 | 90.6 / 99.6 / 101.5 | 293 | 0.73 (0.70) | 357 | 70 ms |
@@ -28,7 +38,14 @@ camera, VAJRA telemetry at 5 Hz over the emulated mesh, recording at 50 Hz, Came
 | same build | test range | AC | 60 s | 38.9 | 22.3 / 46.5 / 54.4 | 37 | 1.00 (0.96) | 1,592 | 59.9 ms |
 | **30-min soak** | Bennett campus | battery → AC at 05:16 | 1,800 s | 67.1 | 13.2 / 22.0 / 76.5 | 1,253 | 0.984 (0.72) | 42,361 | 34.9 ms |
 
-Soak detail (30 s trend samples in `logs/bench/interactive_bennett_Balanced_20261116_053303.json`):
+### Flying runs (aircraft airborne in POS_HOLD on VO, stick pattern flown)
+
+| Run | World | Power | Duration | FPS mean | Frame p50 / p95 / p99 ms | > 50 ms | RTF mean | FPV shown | Capture→display p95 | Airborne |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fixed benchmark | Bennett campus | AC | 60 s | 85.3 | 11.2 / 16.4 / 18.8 | 1 | 0.998 | 1,726 (28.8 fps) | 26.2 ms | yes, 6.1 m |
+| flying 30-min soak | Bennett campus | see below | 1,800 s | pending | | | | | | |
+
+Parked soak detail (30 s trend samples in `logs/bench/interactive_bennett_Balanced_20261116_053303.json`):
 steady-state rolling p95 18–24 ms and RTF 1.00 for 1,680 of 1,800 s. One degraded window, t ≈ 700–830 s
 (RTF 0.72, p95 ≈ 85 ms, 1,250 overload frames), coincided with the GPU dropping to power state P5 on battery
 and ended within ~20 s of the kernel's "Power source change" event (AC connected at 05:16:28). No crash;

@@ -14,6 +14,13 @@ if not exist "%PROJECT_ROOT%\.venv-sim\Scripts\python.exe" (
   "%SAARTHI_PYTHON%" -m venv "%PROJECT_ROOT%\.venv-sim" || exit /b 3
 )
 set "PY=%PROJECT_ROOT%\.venv-sim\Scripts\python.exe"
+rem Ask Windows to run the simulator's interpreters on the high-performance (discrete) GPU.
+rem Per-user, per-executable setting; skip with SAARTHI_SKIP_GPU_PREF=1. Revert: reg delete ... /v "<exe>" /f
+if not defined SAARTHI_SKIP_GPU_PREF (
+  reg add "HKCU\Software\Microsoft\DirectX\UserGpuPreferences" /v "%PY%" /t REG_SZ /d "GpuPreference=2;" /f >nul
+  reg add "HKCU\Software\Microsoft\DirectX\UserGpuPreferences" /v "%SAARTHI_PYTHON%" /t REG_SZ /d "GpuPreference=2;" /f >nul
+  echo GPU preference set to high performance for the simulator interpreters.
+)
 "%PY%" -m pip install --disable-pip-version-check -r "%PROJECT_ROOT%\requirements-sim.lock" || exit /b 4
 "%PY%" "%PROJECT_ROOT%\scripts\build_firmware.py" --test || exit /b 5
 set "PYTHONPATH=%PROJECT_ROOT%\src"

@@ -66,7 +66,12 @@ def build(test: bool = False) -> Path:
         shared = ["-shared", f"-Wl,/DEF:{definition}"]
     else:
         shared = ["-shared", "-fPIC"]
-    subprocess.run(common + shared + core + ["-o", str(LIBRARY)] + libm, env=env, check=True)
+    inputs = list(CORE) + list((FIRMWARE / "include").glob("*.h"))
+    newest_input = max(p.stat().st_mtime for p in inputs)
+    if not (LIBRARY.exists() and LIBRARY.stat().st_mtime >= newest_input):
+        # Rebuild only when stale: Windows cannot overwrite a DLL that a running process (e.g. an
+        # earlier test in the same pytest session) has loaded.
+        subprocess.run(common + shared + core + ["-o", str(LIBRARY)] + libm, env=env, check=True)
     network = ["-lws2_32"] if sys.platform == "win32" else []
     subprocess.run(common + core + [str(FIRMWARE / "sitl" / "fc_sitl.c"), "-o", str(target / f"fc_sitl{SUFFIX}")] + libm + network,
                    env=env, check=True)

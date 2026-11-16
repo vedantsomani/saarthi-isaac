@@ -20,8 +20,10 @@ Audience: engineers extending the simulator or integrating real Saarthi hardware
 | Network | `saarthi.netsim` | link emulator, mesh routing; VAJRA endpoints (external code) | telemetry bytes |
 | Recorder | `simcore.recorder` | trace rows, events | everything (truth columns clearly marked) |
 
-Only `Vehicle` integrates the aircraft. Rendering never writes state; the GUI changes the simulation
-only through commands, fault injection and pause/reset.
+Only `Vehicle` integrates the aircraft. Rendering never writes state. The GUI changes the simulation
+through commands, fault injection and pause/step/reset, with one exception: Analysis "state playback"
+pauses the simulation and overwrites the vehicle pose with recorded states for display; Reset is required
+before live flight resumes (the UI says so).
 
 ## Conventions
 
@@ -72,9 +74,10 @@ only through commands, fault injection and pause/reset.
 ## FCW multi-sensor extension (versioned, wire-compatible)
 
 Header version unchanged (1); new frame types 0x03–0x07 and 0x11 (`firmware/include/fcm.h`). Every
-instance keeps its identity on the wire; MAVLink was not used because its standard IMU messages cannot
-carry four IMUs and three barometers with health without custom dialect work (and the existing FCW link
-already carries SITL/HIL). Error behaviour: wrong length or id → frame ignored and counted by the parser.
+instance keeps its identity on the wire. MAVLink was not evaluated in depth: the existing FCW link already
+carries SITL and the documented HIL path, so it was extended rather than replaced; whether MAVLink's
+HIL/RAW_IMU/SCALED_PRESSURE messages can carry four IMUs and three barometers with per-instance health
+without a custom dialect is unverified. Error behaviour: wrong length or id → frame ignored and counted.
 
 ## Determinism scope
 
@@ -88,5 +91,8 @@ rasterisation; identical results across drivers/GPUs are not claimed. Simulation
 `Truth` is constructed in `Simulation.step` and passed only to sensors, the recorder, scoring and the
 renderer (which needs the true pose to draw the scene the camera sees). The firmware link accepts only
 `ImuOut/BaroOut/MagOut/Odometry/CommandFrame` (audited by `test_ground_truth_cannot_enter_firmware_path`).
+The audit is type-level plus a source check; it cannot prove that a sensor model's *values* never copy
+truth unmodified, which is reviewed by inspection (every sensor adds its own errors) and by the
+statistics tests.
 The companion receives images, the FC's *estimated* attitude/altitude and a modelled rangefinder; GPS is
 refused by the sensor configuration loader.
