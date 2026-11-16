@@ -7,6 +7,7 @@ and cached per process.
 from __future__ import annotations
 
 import functools
+import zlib
 
 import numpy as np
 from panda3d.core import SamplerState, Texture
@@ -51,12 +52,24 @@ def _tint(n: np.ndarray, base, var) -> np.ndarray:
     return np.stack([base[i] + var[i] * (n - 0.5) * 2 for i in range(3)], -1)
 
 
+def _stable_seed(kind: str) -> int:
+    # Built-in str hash() is randomised per process (PYTHONHASHSEED), which made the nav-camera textures,
+    # and therefore VO results, differ between processes. CRC32 is stable across processes and machines.
+    return zlib.crc32(kind.encode("utf-8"))
+
+
 @functools.lru_cache(maxsize=None)
 def texture(kind: str) -> Texture:
-    s = 512
-    n = _noise(s, hash(kind) % 1000)
-    fine = _noise(s, 7 + hash(kind) % 97, octaves=3)
-    yy, xx = np.mgrid[0:s, 0:s]
+    return _to_texture(kind, texture_rgb(kind))
+
+
+def texture_rgb(kind: str, s: int = 512) -> np.ndarray:
+    """Float RGB (0-255) array, s x s, row 0 = top. Pattern coordinates are expressed in 512-px tile
+    units, so larger `s` gives the same layout at higher resolution (s = 512 is the nav-camera texture)."""
+    h = _stable_seed(kind)
+    n = _noise(s, h % 1000)
+    fine = _noise(s, 7 + h % 97, octaves=3)
+    yy, xx = _tile_coords(s)
     if kind in ("grass", "campus"):
         speck = (np.random.default_rng(3).random((s, s)) > 0.985) * 40
         rgb = _tint(n * 0.7 + fine * 0.3, (78, 112, 52), (30, 34, 20)) + speck[..., None] * np.array([0.8, 0.7, 0.2])
@@ -88,7 +101,7 @@ def texture(kind: str) -> Texture:
     elif kind.startswith("container"):
         base = {"container_red": (150, 44, 36), "container_blue": (38, 72, 130), "container_green": (46, 110, 64),
                 "container_orange": (196, 110, 40)}[kind]
-        ribs = (np.sin(xx / s * 2 * np.pi * 24) > 0.6)
+        ribs = (np.sin(xx / 512 * 2 * np.pi * 24) > 0.6)
         rgb = _tint(n, base, (18, 18, 18))
         rgb[ribs] *= 0.78
     elif kind == "foliage":
@@ -105,10 +118,28 @@ def texture(kind: str) -> Texture:
         rgb[stripes] = (30, 30, 30)
     elif kind == "pad":
         rgb = _tint(n, (70, 70, 74), (10, 10, 10))
-        r = np.hypot(xx - s / 2, yy - s / 2)
+        r = np.hypot(xx - 256, yy - 256)
         rgb[(r > 180) & (r < 196)] = (235, 235, 235)
-        h_mark = ((abs(xx - s / 2) < 70) & (abs(yy - s / 2) < 12)) | ((abs(yy - s / 2) < 90) & (abs(abs(xx - s / 2) - 60) < 12))
+        h_mark = ((abs(xx - 256) < 70) & (abs(yy - 256) < 12)) | ((abs(yy - 256) < 90) & (abs(abs(xx - 256) - 60) < 12))
         rgb[h_mark] = (235, 235, 235)
     else:
         rgb = _tint(n, (150, 150, 150), (30, 30, 30))
-    return _to_texture(kind, rgb)
+    return rgb
+
+
+def _tile_coords(s: int):
+    yy, xx = np.mgrid[0:s, 0:s]
+    if s != 512:   # keep exact integer coordinates (and identical output) for the 512-px nav texture
+        yy, xx = yy * (512.0 / s), xx * (512.0 / s)
+    return yy, xx
+
+
+GLASS_KINDS = ("academic_glass", "academic_windows", "hostel", "guest", "cafe", "sports", "warehouse", "hangar")
+
+
+def window_mask(kind: str, s: int) -> np.ndarray:
+    """Boolean mask of the glazing drawn by `texture_rgb` (for roughness/metal maps in high-quality views)."""
+    yy, xx = _tile_coords(s)
+    if kind not in GLASS_KINDS:
+        return np.zeros((s, s), bool)
+    return ((xx % 128) > 20) & ((xx % 128) < 108) & ((yy % 128) > 30) & ((yy % 128) < 100)

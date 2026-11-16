@@ -34,6 +34,13 @@ class WindConfig:
     gust_tau_s: tuple[float, float, float] = (2.0, 2.0, 1.0)
     # Deterministic discrete gusts: (t_start_s, duration_s, (dn, de, dd) m/s), 1-cos shape.
     discrete_gusts: list = field(default_factory=list)
+    # Optional surface-layer wind shear (power law). When set, `mean_ned_mps` and the gust state are the
+    # values at `reference_height_m` AGL and the horizontal wind scales as (h / h_ref) ** shear_exponent,
+    # floored at `min_height_m`. Exponent ~0.14 open terrain, ~0.22-0.25 suburban/campus (IEC 61400-1 /
+    # ESDU-class engineering values; PROVISIONAL for the site). None keeps the height-independent wind.
+    reference_height_m: float | None = None
+    shear_exponent: float = 0.0
+    min_height_m: float = 0.5
 
 
 @dataclass
@@ -69,7 +76,8 @@ class Environment:
                                          + c.pressure_disturbance_sigma_pa * math.sqrt(1 - a * a) * self.rng.gauss(0, 1))
         self.time += dt
 
-    def wind_ned(self, t: float | None = None) -> tuple[float, float, float]:
+    def wind_ned(self, t: float | None = None, height_m: float | None = None) -> tuple[float, float, float]:
+        """Wind (NED, m/s). `height_m` (above local ground) only matters when shear is configured."""
         t = self.time if t is None else t
         w = self.config.wind
         v = [w.mean_ned_mps[i] + self.gust[i] for i in range(3)]
@@ -78,7 +86,17 @@ class Environment:
                 shape = 0.5 * (1 - math.cos(2 * math.pi * (t - start) / duration))
                 for i in range(3):
                     v[i] += amplitude[i] * shape
+        if w.reference_height_m is not None and height_m is not None:
+            k = self.shear_factor(height_m)
+            v[0] *= k
+            v[1] *= k
         return (v[0], v[1], v[2])
+
+    def shear_factor(self, height_m: float) -> float:
+        w = self.config.wind
+        if w.reference_height_m is None:
+            return 1.0
+        return (max(height_m, w.min_height_m) / w.reference_height_m) ** w.shear_exponent
 
     def air(self, down_m: float):
         """(pressure, temperature K, density) at local NED down coordinate."""

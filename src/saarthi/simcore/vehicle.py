@@ -250,7 +250,7 @@ class Vehicle:
         tx += -(omega[1] * hz)
         ty += omega[0] * hz
         # Aerodynamic drag on air-relative velocity (body axes).
-        wind = self.env.wind_ned()
+        wind = self.env.wind_ned(height_m=h)   # h = rotor-plane height above the local surface (shear, if configured)
         air_body = q_rotate_inv(q, (vel[0] - wind[0], vel[1] - wind[1], vel[2] - wind[2]))
         dl, dq = p.drag_lin, p.drag_quad
         fx += -(dl[0] + dq[0] * rho_ratio * abs(air_body[0])) * air_body[0]

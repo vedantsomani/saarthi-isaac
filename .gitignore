@@ -64,3 +64,12 @@ configs/local/
 # Generated imagery and local agent configuration
 output/
 .codex/
+
+# Unreal view: engine outputs and generated content (regenerate with scripts/ue_build.py)
+unreal/SaarthiUE/Binaries/
+unreal/SaarthiUE/Intermediate/
+unreal/SaarthiUE/Saved/
+unreal/SaarthiUE/DerivedDataCache/
+unreal/SaarthiUE/Content/*
+!unreal/SaarthiUE/Content/Python/
+unreal/SaarthiUE/Content/Python/__pycache__/

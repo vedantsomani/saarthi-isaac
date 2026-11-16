@@ -54,9 +54,19 @@ is used under either frontend. Weights unchanged from the brief.
 
 | Candidate | Ctrl/GPS-denied 25% | Physics+sensors 25% | Laptop perf 25% (measured) | Graphics 10% | Maint. 10% | Usability 5% | Total |
 |---|---|---|---|---|---|---|---|
-| Shared core + Panda3D | 5 | 4 | 5 (p95 2.4 ms, 0.4 GB) | 3 | 4 | 4 | **4.35** |
-| Shared core + Isaac Sim | 5 | 4 | 2 (p95 37 ms, stalls, below VRAM min) | 5 | 3 | 2 | 3.60 |
-| Shared core + Unreal 5 | 5 | 4 | not measured | 5 | 3 | 4 | pending probe |
+| Shared core + Panda3D | 5 | 4 | 5 (p95 2.4 ms, 0.4 GB) | 3 | 4 | 4 | **4.40** |
+| Shared core + Isaac Sim | 5 | 4 | 2 (p95 37 ms, stalls, below VRAM min) | 5 | 3 | 2 | 3.65 |
+| Shared core + Unreal 5 | 5 | 4 | 4 (see below) | 5 | 3 | 4 | 4.25 |
+
+(Totals recomputed 2026-11-16; the earlier 4.35 / 3.60 were arithmetic slips. Ranking unchanged.)
+
+**Unreal 5.8.4 (installed 2026-11-16, `D:\UE_5.8`), measured as a second view on the same core** — not the
+identical probe: no 720p onboard readback (the nav camera stays on Panda3D by design), and the full
+simulation core ran alongside. 1920×1080, Epic scalability, Lumen + virtual shadow maps, AC power:
+test range 81.7 FPS (p95 13.6 ms, p99 14.7 ms); Bennett 80.5 FPS (p95 13.6 ms, p99 14.3 ms); 3 frames > 50 ms
+per 1,800; sim RTF ≥ 0.996. Startup ~8 s after shader compilation. Outcome: Unreal is added as the
+**high-fidelity view** (`scripts\saarthi_unreal.bat`, docs/sim/UNREAL_VIEW.md); the Qt/Panda3D GUI stays the
+engineering frontend (telemetry, analysis, fault panels) and the source of the deterministic nav camera.
 
 ## GPU selection (machine setting written by this project)
 

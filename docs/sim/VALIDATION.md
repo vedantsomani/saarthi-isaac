@@ -48,6 +48,8 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | Visual Quality measured at the display-limited 1701×1530 view: 90.6 FPS, p95 15.5 ms (PERFORMANCE.md) | NOT RUN at 2560×1440 (display cannot host it); measured at 1701×1530 | — |
 | R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb; glTF loaded and rendered in Panda3D (`logs/render_check/tarot650_glb.png`); found and fixed: carbon parts exported white (procedural node not exportable) | PASS | visual approximation; no CAD; the runtime simulator still uses its procedural model, the glTF is the editable/exportable asset |
 | R-MAP-1 | Bennett environment labelled honestly (§13) | `worlds.bennett` | label in UI and docs | PASS | not a survey |
+| R-UE-1 | Unreal Engine 5 view, display/input only, geometry shared with physics | `saarthi/ue/*`, `unreal/` (content-only project; editor-Python level builder; in-game Python runtime) | levels for all three worlds built from the physics obstacle list (`scripts/ue_build.py`, build fails on any material compile error); live flights with screenshots (test range calm; Bennett calm and summer preset); `tests/ue` 22 tests (frame conversion with known attitudes, solar position, bridge packets/input/UDP, estimate frame, observer clearance) | PASS | Python-driven view (no C++ module: the .NET Framework SDK that UBT needs is not installed); HUD is engine debug text; trees are lumpy ellipsoids, no wind sway (material graph failed to compile, disabled); keyboard/gamepad in the Unreal window not exercised by hand |
+| R-ENV-1 | Real-world site environment (sun, weather, wind, temperature) | `ue/solar.py` (NOAA solar position for Bennett), `SITE_PRESETS` (Greater Noida winter/summer/monsoon: temperature → air density, 10 m wind with power-law shear, gusts), Unreal sky/haze/fog | `test_solar.py` (solstice noon elevations ±0.3°, due-south winter noon); `test_environment_site.py` (shear law, 41 °C ≈ 9 % thinner air, legacy presets unchanged); Unreal sun direction logged and checked against expected vector | PASS (models) | climate values are typical seasonal conditions, not site measurements: PROVISIONAL; no rain, dust or building wake models |
 
 ## Navigation suite at commit bfe6da3 (`scripts/run_nav_suite.py`, `logs/sim/nav_suite_bfe6da3.json`)
 
@@ -107,3 +109,13 @@ window, compared with the PCB spec target of ±0.30 m (95 %) at 2–10 m AGL.
   declared downward rangefinder is used only by the companion. Recommend fusing rangefinder height (with
   terrain-change gating) in the firmware estimator for low-altitude GPS-denied flight.
 - **F-4 (camera mount):** with the provisional FPV position the front prop discs enter the upper image corners.
+- **F-7 (simulator defect, fixed):** the procedural nav-camera textures were seeded with Python's built-in
+  `hash(str)`, which is randomised per process (PYTHONHASHSEED). Every process therefore saw different ground
+  and building textures, so VO results were not reproducible across processes even with identical seeds.
+  Fixed with a CRC32 seed (`render/textures.py`); the 6 GPU nav regressions pass with the new textures.
+  Navigation-suite numbers measured before this fix came from whichever textures that process drew.
+- **F-8 (operations, mitigated in the Unreal pilot):** with the `noida_summer_afternoon` site preset (4 m/s
+  westerly at 10 m, gusts σ 1.6 m/s, 41 °C) the scripted take-off in ALT_HOLD drifted downwind into the
+  Bennett tree line and struck rotor 2 at 2.8 m/s, 4 s after lift-off. ALT_HOLD holds height only. The
+  Unreal bridge now hands over to POS_HOLD (VO) as soon as the aircraft is 0.6 m off the ground; the same
+  wind then held position within 0.3–0.6 m. The Qt GUI's Takeoff button still climbs in ALT_HOLD.

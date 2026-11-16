@@ -62,10 +62,10 @@ class SimHost:
     def __init__(self, cfg: SessionConfig, renderer=None, world=None) -> None:
         self.cfg = cfg
         self.world = world if world is not None else world_catalog.load(cfg.world)
-        preset = PRESETS[cfg.environment]
-        from saarthi.simcore.environment import EnvironmentConfig
-        env = EnvironmentConfig(wind=preset["wind"], pressure_disturbance_sigma_pa=preset.get("pressure_sigma", 0.0))
-        self.sim_config = SimConfig(seed=cfg.seed, environment=env, start_ned=cfg.start_position())
+        from saarthi.simcore.scenario import environment_config
+        self.sim_config = SimConfig(seed=cfg.seed, environment=environment_config(cfg.environment),
+                                    start_ned=cfg.start_position(),
+                                    ambient_c=PRESETS[cfg.environment].get("ambient_c", 25.0))
         self.stage = G474OutputStage(seed=cfg.seed) if cfg.output_stage == "g474" else None
         self.chute = Parachute(output_stage=self.stage) if self.stage is not None else None
         self.recorder = Recorder(50.0)

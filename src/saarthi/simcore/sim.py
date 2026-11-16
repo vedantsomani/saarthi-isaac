@@ -124,7 +124,8 @@ class Simulation:
         truth = Truth(t=t, pos_ned=v.s.pos, vel_ned=v.s.vel, q=v.s.q, omega_body=v.s.omega, alpha_body=v.alpha_body,
                       specific_force_body=v.specific_force_body, rotor_omega=v.rotor_omega,
                       total_thrust=sum(v.thrust), hover_thrust=self.params.mass * 9.80665,
-                      battery_current=v.battery.current, air_pressure_fn=self.env.air, wind_ned=self.env.wind_ned(),
+                      battery_current=v.battery.current, air_pressure_fn=self.env.air,
+                      wind_ned=self.env.wind_ned(height_m=v.ground_down(v.s.pos[0], v.s.pos[1], v.s.pos[2]) - v.s.pos[2]),
                       ambient_c=self.config.ambient_c)
         self.truth = truth
         self.sensors.update(truth, self.dt)

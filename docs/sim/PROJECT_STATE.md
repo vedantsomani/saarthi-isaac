@@ -10,8 +10,8 @@ escalations. Coordinator token usage and all costs: unknown (not observable).
 ## Confirmed facts (source)
 - Laptop: Galaxy Book6 Ultra, Core Ultra 7 356H 16C, 31.4 GB RAM, RTX 5070 Laptop 8151 MiB, driver 616.92,
   Win 11 10.0.26320. Power alternated between battery and AC during measurements (recorded per run).
-- Isaac Sim installed: 6.1.0-rc.26 (`C:\isaacsim`); repo docs still say 6.0.1-rc.7. Unreal Engine: owner
-  installing on 2026-11-16; not present at last check.
+- Isaac Sim installed: 6.1.0-rc.26 (`C:\isaacsim`); repo docs still say 6.0.1-rc.7. Unreal Engine 5.8.4
+  installed at `D:\UE_5.8`; VS 2026 Build Tools (MSVC 14.51) present, .NET Framework SDK absent.
 - Blender 5.2.1 LTS, Autodesk Fusion (no Tarot/Saarthi mechanical CAD found), LLVM clang, MSYS2 gcc, CMake, Rust.
 - Firmware: existing portable C11 `fc.c`; NEW `fcm.c` multi-sensor front end; NEW odometry input + innovation gate.
 - PCB facts (PCB project docs/SPEC.md, DECISIONS.md D463/D464/D72, P2_parachute.md): H753 main (H743 alt), G474
@@ -44,8 +44,16 @@ canopy data; SE050 applet configuration; Rust VAJRA (if it exists); ProVerif bin
 - Benchmark: `... -m saarthi.app.main --autostart --benchmark 60 --world test_range --size 1920x1080`
 - Blender asset: see ASSETS.md.
 
+## Unreal view (added 2026-11-16)
+UE 5.8.4 at `D:\UE_5.8`. Content-only project `unreal/SaarthiUE` driven by Unreal's Python plugin (no C++:
+UBT needs the .NET Framework SDK, not installed). Levels generated from the physics worlds by
+`scripts/ue_build.py`; run with `scripts\saarthi_unreal.bat`. Site-climate presets (Greater Noida) and wind
+shear added to the core (opt-in; legacy presets unchanged). Details and measurements: UNREAL_VIEW.md.
+
 ## Next runnable actions
-1. Unreal render probe with the same workload once UE is installed (not present at last check).
+1. Unreal: 30-minute soak; hand test of keyboard/gamepad in the Unreal window; real tree assets (needs licensed
+   assets or a modelling pass); fix the foliage wind-sway material; optional C++ module after installing the
+   .NET Framework 4.8 SDK (admin).
 2. Estimator-level VO/inertial consistency check (F-1) and rangefinder altitude fusion (F-6): owner decision on
    the firmware estimator design.
 3. Move FPV post-processing to a GPU shader to reach a 30 fps FPV display (currently 25.5 fps).

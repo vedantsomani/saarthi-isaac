@@ -35,6 +35,47 @@ PRESETS = {
                               pressure_sigma=8.0),
 }
 
+# Site-climate presets for Greater Noida (~200 m AMSL). Typical seasonal conditions from public climate
+# normals (IMD/airport climatology class values), not a forecast and not measured at the campus:
+# PROVISIONAL. Wind is the mean at 10 m AGL with suburban power-law shear (alpha 0.22), so the aircraft
+# sees less wind near the ground than at altitude. Temperature changes air density, hence thrust and
+# power (41 C is ~9 % thinner air than ISA at the site). `ue` holds the matching Unreal sky settings.
+_ISA_SITE_C = 15.0 - 0.0065 * 200.0                 # ISA temperature at the site elevation
+
+
+def _from_deg(speed, from_deg):
+    """Wind blowing FROM `from_deg` (meteorological) -> NED velocity of the air."""
+    a = math.radians(from_deg + 180.0)
+    return (round(speed * math.cos(a), 3), round(speed * math.sin(a), 3), 0.0)
+
+
+SITE_PRESETS = {
+    "noida_winter_morning": dict(
+        wind=WindConfig(mean_ned_mps=_from_deg(1.5, 315), gust_sigma_mps=(0.35, 0.35, 0.15), gust_tau_s=(4.0, 4.0, 1.5),
+                        reference_height_m=10.0, shear_exponent=0.22),
+        ambient_c=10.0, visual={"sun_elevation_deg": 25, "fog_density": 0.004, "exposure": 0.9},
+        ue={"time": "2026-01-15T08:45", "weather": "hazy"}),
+    "noida_summer_afternoon": dict(
+        wind=WindConfig(mean_ned_mps=_from_deg(4.0, 270), gust_sigma_mps=(1.6, 1.6, 0.9), gust_tau_s=(3.0, 3.0, 1.2),
+                        reference_height_m=10.0, shear_exponent=0.22),
+        ambient_c=41.0, visual={"sun_elevation_deg": 45, "fog_density": 0.002, "exposure": 1.1},
+        ue={"time": "2026-05-20T15:00", "weather": "hazy"}),
+    "noida_monsoon_evening": dict(
+        wind=WindConfig(mean_ned_mps=_from_deg(3.5, 90), gust_sigma_mps=(1.2, 1.2, 0.5), gust_tau_s=(3.0, 3.0, 1.0),
+                        reference_height_m=10.0, shear_exponent=0.22),
+        ambient_c=31.0, pressure_sigma=4.0, visual={"sun_elevation_deg": 15, "fog_density": 0.003, "exposure": 0.7},
+        ue={"time": "2026-08-10T17:30", "weather": "overcast"}),
+}
+for _name, _p in SITE_PRESETS.items():
+    _p["temp_offset_c"] = _p["ambient_c"] - _ISA_SITE_C
+PRESETS.update(SITE_PRESETS)
+
+
+def environment_config(name: str) -> EnvironmentConfig:
+    preset = PRESETS[name]
+    return EnvironmentConfig(wind=preset["wind"], pressure_disturbance_sigma_pa=preset.get("pressure_sigma", 0.0),
+                             temp_offset_c=preset.get("temp_offset_c", 0.0))
+
 MODES = {name: i for i, name in enumerate(MODE_NAMES)}
 
 
@@ -67,8 +108,7 @@ class Scenario:
                    expect=d.get("expect", {}))
 
     def environment_config(self) -> EnvironmentConfig:
-        preset = PRESETS[self.environment]
-        return EnvironmentConfig(wind=preset["wind"], pressure_disturbance_sigma_pa=preset.get("pressure_sigma", 0.0))
+        return environment_config(self.environment)
 
     @property
     def visual(self) -> dict:
@@ -131,7 +171,8 @@ def build(scenario: Scenario, *, odometry_provider=None, output_stage=None, load
     from .worlds import load as load_world
     world = load_world(scenario.world)
     config = SimConfig(seed=scenario.seed, plant_rate_hz=scenario.plant_rate_hz, environment=scenario.environment_config(),
-                       faults=scenario.faults, start_ned=scenario.start_ned, start_yaw=math.radians(scenario.start_yaw_deg))
+                       faults=scenario.faults, start_ned=scenario.start_ned, start_yaw=math.radians(scenario.start_yaw_deg),
+                       ambient_c=PRESETS[scenario.environment].get("ambient_c", 25.0))
     sim = Simulation(config, world=world, odometry_provider=odometry_provider, output_stage=output_stage,
                      load_providers=load_providers, recorder=recorder)
     return sim
