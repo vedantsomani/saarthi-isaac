@@ -68,13 +68,26 @@ after warm-up, 30 s samples), 76.5 FPS mean, p95 18.9 ms, RTF 0.999, recording w
 Run-to-run variance is large (the same build measured 55.5 FPS and 38.9 FPS in consecutive runs; the plain
 Panda3D probe also moved from 540 to 383 FPS), so single runs should not be compared at better than ~±30 %.
 
+## Graphics presets (Bennett campus, AC, 60 s each, flying the clearance-checked route at 20 m AGL)
+
+| Preset | 3D view px | FPS | p50 / p95 / p99 ms | RTF | FPV shown | Capture→display p95 |
+|---|---|---|---|---|---|---|
+| Balanced (4× MSAA, 2048 shadows) | 1701×1530 | 90.5 | 10.7 / 15.6 / 17.7 | 0.998 | 1,734 | 25.3 ms |
+| Visual Quality (8× MSAA, 4096 shadows) | 1701×1530 | 90.6 | 10.6 / 15.5 / 17.5 | 0.998 | 1,737 | 24.8 ms |
+| Performance (no MSAA, 1024 shadows) | 1701×1530 | 74.6 | 13.2 / 18.8 / 20.8 | 0.998 | 1,680 | 24.8 ms |
+
+The frame loop is CPU-bound, so GPU-side quality costs nothing measurable. The Performance preset measured
+slower in two runs; the cause was not identified, so on this machine it offers no benefit. Visual Quality was
+requested at 2560×1440 but the display (2880×1620 physical at OS scaling) limits the 3D view to 1701×1530
+physical pixels (≈2.6 MP versus 3.7 MP for 1440p), so the brief's 1440p evaluation is NOT RUN as specified.
+
 ## Foundation probes (same scene footprint, 1080p + 720p camera readback)
 
-| | Isaac Sim 6.1.0-rc.26 (battery) | Panda3D on RTX (battery) | Panda3D on RTX (AC) |
-|---|---|---|---|
-| FPS / p95 / p99 | 39.9 / 37.0 / 77.9 ms | 540 / 2.4 / 3.1 ms | 383 / 3.7 / 4.7 ms |
-| Startup | 37.3 s | 1.2 s | 1.2 s |
-| GPU memory | 2,451 MiB | 382 MiB | 926 MiB |
+| | Isaac Sim 6.1.0-rc.26 (battery) | Isaac Sim (AC) | Panda3D on RTX (battery) | Panda3D on RTX (AC) |
+|---|---|---|---|---|
+| FPS / p95 / p99 | 39.9 / 37.0 / 77.9 ms | 45.0 / 26.7 / 74.9 ms | 540 / 2.4 / 3.1 ms | 383 / 3.7 / 4.7 ms |
+| Startup | 37.3 s | 29.4 s | 1.2 s | 1.2 s |
+| GPU memory | 2,451 MiB | 2,527 MiB | 382 MiB | 926 MiB |
 
 ## Headless (lockstep) real-time factor
 

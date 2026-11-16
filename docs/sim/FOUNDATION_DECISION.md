@@ -36,8 +36,11 @@ Conditions: Samsung Galaxy Book6 Ultra (NP-model "PAMC"), Intel Core Ultra 7 356
 31.4 GB RAM, RTX 5070 Laptop 8151 MiB, NVIDIA driver 616.92, Windows 11 Home 10.0.26320,
 **on battery, Balanced power plan**, 1080p windowed. GPU power limit not reported by nvidia-smi.
 
+Re-measured on AC power later the same day: Isaac Sim startup 29.4 s, 45.0 FPS, p50/p95/p99 21.6 / 26.7 /
+74.9 ms, 58 frames > 50 ms, 2,527 MiB, onboard annotator again 0 / 900 frames; Panda3D 383 FPS, p95 3.7 ms.
+
 Caveats (kept visible on purpose):
-- Isaac ran on battery and untuned; its AC performance is not measured here.
+- Isaac was not tuned (default RaytracedLighting, no settings work); tuning could improve it.
 - The two scenes match in footprint and building geometry only: the Isaac replica also has
   textures, tree crowns and RTX lighting; the Panda3D probe had flat colours and one shadow map.
 - Isaac's "0 camera frames" is a probe result, not proof Isaac cannot deliver frames.

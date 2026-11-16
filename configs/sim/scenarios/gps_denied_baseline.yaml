@@ -16,4 +16,5 @@ mission:
   - {at: 60.0, mode: LAND}
 expect:
   final_mode_fallback_from_pos_hold: ALT_HOLD
+  nav_loss_land_s: null   # the point of this scenario is to measure unaided drift, so no land-on-nav-loss
 

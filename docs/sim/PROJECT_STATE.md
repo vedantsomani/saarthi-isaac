@@ -37,13 +37,18 @@ canopy data; SE050 applet configuration; Rust VAJRA (if it exists); ProVerif bin
 
 ## Runnable commands
 - Setup: `scripts\setup_sim.bat`; GUI: `scripts\saarthi_sim.bat`; headless: `.venv-sim\Scripts\python.exe scripts\sim_run.py <scenario.yaml>`
-- Tests: `.venv-sim\Scripts\python.exe -m pytest -q -p no:cacheprovider tests\simcore tests\netsim` (139 pass);
-  firmware: `scripts\build_firmware.py --test` (FC + FCM pass); legacy SITL `scripts\run_sitl.py` (8/8).
+- Tests: `.venv-sim\Scripts\python.exe -m pytest -q -p no:cacheprovider tests\simcore tests\netsim` (147 incl. 6
+  GPU-marked nav regressions); whole repo with Isaac's torch on PYTHONPATH: 657 passed, 10 skipped;
+  firmware: `scripts\build_firmware.py --test` (FC + FCM pass); legacy SITL `scripts\run_sitl.py` (8/8);
+  GUI: `scripts\saarthi_sim.bat --autostart --smoke` (19 steps PASS); nav suite: `scripts\run_nav_suite.py`.
 - Benchmark: `... -m saarthi.app.main --autostart --benchmark 60 --world test_range --size 1920x1080`
 - Blender asset: see ASSETS.md.
 
 ## Next runnable actions
-1. Unreal render probe with the same workload once UE is installed.
-2. Estimator-level VO/inertial consistency check (finding F-1) — owner decision on firmware estimator design.
-3. Move FPV post-processing to a GPU shader to reach p95 ≤ 20 ms with the camera panel open.
-4. Visual Quality 1440p evaluation; second-machine clean-checkout setup test.
+1. Unreal render probe with the same workload once UE is installed (not present at last check).
+2. Estimator-level VO/inertial consistency check (F-1) and rangefinder altitude fusion (F-6): owner decision on
+   the firmware estimator design.
+3. Move FPV post-processing to a GPU shader to reach a 30 fps FPV display (currently 25.5 fps).
+4. Exercise keyboard/gamepad input by hand; test multi-sensor frames over the UDP SITL and serial links.
+5. Hover-hold under gusts/disturbed sensors misses the ±0.30 m spec target (0.44 / 0.55 m): tune or improve VO.
+6. Second-machine clean setup; 1440p evaluation on a display that can host it; Performance-preset anomaly.

@@ -607,6 +607,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.view is None:
             self.view = View3D(int(self.view_host.winId()), self.view_host.physical_size(), cfg.quality)
             self.view_host.resized.connect(self.view.resize)
+        elif cfg.quality != self.view.quality:
+            QtWidgets.QMessageBox.information(
+                self, "Graphics quality",
+                f"Graphics quality '{cfg.quality}' takes effect after restarting the simulator; "
+                f"this session keeps '{self.view.quality}'.")
         self.view.resize(*self.view_host.physical_size())
         self.view.load(world, AircraftParams.load(), PRESETS[cfg.environment]["visual"])
         # The companion VO reads the nav camera rendered by this view (one Panda3D context per process).
@@ -842,6 +847,19 @@ class Benchmark:
         self.arm_requested = False
         self.gpu_mib = []
         self.tag = time.strftime("%Y%m%d_%H%M%S")
+        # Pick the lowest route altitude at which the whole 20 m-diameter circle keeps 2 m clearance from
+        # every obstacle in this world (the route once flew into Bennett buildings/trees at 5 m).
+        h = win.host
+        home = h.sim.vehicle.s.pos
+        self.route_agl = None
+        for agl in (5.0, 10.0, 20.0, 30.0):
+            ok = all(h.world.sphere_contact((home[0] + 10 * math.sin(a), home[1] + 10 * (1 - math.cos(a)), -agl), 2.0) is None
+                     for a in (2 * math.pi * k / 72 for k in range(72)))
+            if ok:
+                self.route_agl = agl
+                break
+        if self.route_agl is None:
+            raise RuntimeError("no clear benchmark route altitude up to 30 m in this world")
         win.setWindowTitle(f"Saarthi Flight Simulator — BENCHMARK RUNNING ({int(seconds)} s), please leave open")
 
     def drive(self, dt: float) -> None:
@@ -867,7 +885,7 @@ class Benchmark:
                 p.throttle = 0.5
                 p.roll = p.pitch = p.yaw = 0.0
                 w = 0.1
-                p.sp_ned = (10.0 * math.sin(w * fly), 10.0 * (1.0 - math.cos(w * fly)), -5.0)
+                p.sp_ned = (10.0 * math.sin(w * fly), 10.0 * (1.0 - math.cos(w * fly)), -self.route_agl)
                 p.sp_yaw = 0.0
 
     def record(self, dt: float, render_wall: float) -> None:
@@ -1136,6 +1154,7 @@ def _finish(self) -> None:
         "trend_samples_30s": self.gpu_mib,
         "final_mode": h.sim.actuator.mode_name if h.sim.actuator else None, "vehicle_events": h.sim.vehicle.events[-10:],
         "armed_at_wall_s": self.armed_at, "final_truth_height_m": round(-h.sim.vehicle.s.pos[2], 2),
+        "route": {"shape": "OFFBOARD circle, 20 m diameter, ~1 m/s", "agl_m": self.route_agl},
         "airborne": not h.sim.vehicle.on_ground,
     }
     out = ROOT / "logs" / "bench"

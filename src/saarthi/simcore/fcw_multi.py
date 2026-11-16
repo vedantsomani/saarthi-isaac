@@ -2,8 +2,9 @@
 
 Per plant tick the host sends every sensor sample that became available (each with its
 sensor id and FC-clock timestamp), optional ODOMETRY and COMMAND frames, then one TICK.
-The firmware fuses, runs one control step and answers ACTUATOR + HEALTH. Works over any
-`saarthi.fcsim.firmware` link (in-process ctypes, UDP SITL process, serial HIL).
+The firmware fuses, runs one control step and answers ACTUATOR + HEALTH. Exercised with the in-process
+ctypes link only. The UDP SITL process and serial HIL links carry the same byte stream, but multi-sensor
+frames over them (one ~300-500 B datagram per tick) have NOT been tested.
 """
 from __future__ import annotations
 

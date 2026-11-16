@@ -6,7 +6,7 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 
 | ID | Requirement (brief §) | Implementation | Test / evidence | Result | Known limitation |
 |---|---|---|---|---|---|
-| R-BUILD-1 | Reproducible setup, launch, saved settings (§17) | `scripts/setup_sim.bat`, `saarthi_sim.bat`, `requirements-sim.lock`, QSettings | GUI launched via `-m saarthi.app.main --autostart` repeatedly; settings persist across runs | PASS (this machine) | Clean-checkout setup on a second machine NOT RUN |
+| R-BUILD-1 | Reproducible setup, launch, saved settings (§17) | `scripts/setup_sim.bat`, `saarthi_sim.bat`, `requirements-sim.lock`, QSettings | fresh `git clone` of the branch → `setup_sim.bat` (67 s with cached wheels; firmware built and tested, 18 core tests) → `saarthi_sim.bat --autostart --smoke` PASS (VAJRA absent → BLOCKED, rest ran). Found and fixed: BOM in the lockfile broke pip; un-normalised path in registry value name | PASS (this machine) | checkout path must be short or Windows long paths enabled (PySide6 exceeds 260 chars under deep paths); second machine NOT RUN; first install needs network for wheels |
 | R-PHY-1 | Unit/frame checks, quaternion convention (§5) | `simcore/frames.py` | `test_quaternion_*`, `test_frame_conversions`, `test_panda_hpr_matches_ned_attitude` | PASS | — |
 | R-PHY-2 | Hover thrust balance (§17) | `vehicle.py` | `test_hover_thrust_balance` (|a_z| < 1e-3 m/s²) | PASS | provisional kT |
 | R-PHY-3 | Motor mixing / torque signs match firmware (§6) | rotor table shared with `fc.h` params | `test_motor_torque_signs_match_firmware_mixer` (4 rotors) | PASS | — |
@@ -14,7 +14,7 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-PHY-5 | Battery sag, capacity, RC response (§6) | `battery.py` | `test_battery_sag_and_discharge` | PASS | generic LiPo OCV curve |
 | R-PHY-6 | Collision, landing, no tunnelling (§6) | gear/prop-tip penalty contact, sphere-vs-prism | `test_drop_landing_contact_and_rest` (impact speed within 10 % of √(2gh), rests on gear); `collision_drift_case` scenario (wall strike → prop strike event) | PASS | penalty contact stiffness provisional |
 | R-PHY-7 | Wind, gusts, turbulence (§6) | `environment.py` Gauss-Markov + discrete 1-cos gusts | `gusty` preset used in GUI; no quantitative gust-response test | NOT RUN (quantitative) | Dryden-like variance only |
-| R-TIME-1 | Fixed-step plant independent of render FPS (§5) | integer-µs clock, accumulator, step cap | GUI benchmarks at 18–100 FPS all hold RTF ≈ 1.0; overload frames counted | PASS | Windows not hard real-time |
+| R-TIME-1 | Fixed-step plant independent of render FPS (§5) | integer-µs clock, accumulator, step cap | step size is fixed in every run; when the frame loop is slow the host runs behind (RTF 0.68–0.73 in the first unoptimised builds, 0.72 during battery throttling) and counts overload frames rather than enlarging steps; optimised builds hold RTF 0.998 | PASS (timing never depends on FPS; real-time pace depends on load) | Windows not hard real-time |
 | R-TIME-2 | Deterministic seeded replay (§5, §17) | seeded RNG per instance | `test_deterministic_replay_bit_identical` | PASS (non-camera runs, this machine) | camera runs depend on GPU rasterisation |
 | R-TIME-3 | Bounded queues, overload reporting (§5) | see ARCHITECTURE_SIM.md queue table | companion busy-drop counter, FPV worker drop counter, overload_frames in bench JSON | PASS | — |
 | R-SEN-1 | Four distinct IMUs, three baros, one mag, independent errors (§7) | `sensors.py` | `test_stationary_sensor_statistics_and_independence` (per-instance σ within 30 % of configured, cross-correlation < 0.15, distinct biases) | PASS | datasheet values unverified |
@@ -35,7 +35,7 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-MCU-3 | Real HIL (§9) | `docs/HIL.md`, existing serial link | — | BLOCKED (no authorised bench; actuators must not be energised) | — |
 | R-PAR-1 | Parachute in-envelope, late, failure (§10) | `parachute.py` | full-loop tests: in-envelope descent ≈ terminal speed; 4 m release TOO_LOW; 9 m OUTSIDE_ENVELOPE but inflated; servo failure → 10.5 m/s impact | PASS | canopy/latch values PROVISIONAL; 1.5 m canopy lands at ~6 m/s (logged hard landing) |
 | R-SEC-1 | Security chip via API or labelled double (§10) | `secure_element.py` SE050TestDouble | 77-test suite includes SE050 states/errors/latency/wrap | PASS (test double) | real SE050 applet/config unknown; no PQC acceleration assumed |
-| R-VAJ-1 | Real VAJRA endpoints, authenticated exchange (§11) | `netsim/vajra_adapter.py` (external Python VAJRA) | `tests/netsim` 38 passed; GUI session authenticated through relay | PASS | VAJRA is Python, not the Rust implementation named in the brief (not found) |
+| R-VAJ-1 | Real VAJRA endpoints, authenticated exchange (§11) | `netsim/vajra_adapter.py` drives the external Python VAJRA (handshake state machines, NodeService, SecureChannel, transport helpers) | `tests/netsim` 38 passed; GUI session authenticated through relay; clean checkout without VAJRA reports BLOCKED and runs on | PASS with limits | VAJRA is Python, not the Rust implementation named in the brief (not found). The adapter re-implements the controller's socket-bound transport steps (not VAJRA's tested path); drone telemetry goes through `NodeService.active.channel` (no telemetry API, untested in VAJRA); VAJRA's cookie/TTL/rate-limit timers read the host clock, not sim time. See VAJRA_INTEGRATION.md |
 | R-VAJ-2 | Corruption/replay rejection as implemented (§11) | VAJRA strict counters / 64-window | netsim tests | PASS | command reordering rejected by design |
 | R-VAJ-3 | Loss, partition/rejoin, MTU, priority (§11) | `netsim/link.py`, `mesh.py` | netsim tests | PASS | no RF propagation model |
 | R-VAJ-4 | Rekeying (§11) | — | VAJRA has no rekey implementation | BLOCKED (not in VAJRA) | — |
@@ -45,11 +45,28 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-GUI-1 | Quick Start, Flight, Telemetry, Engineering, Network, Analysis (§15) | `saarthi/app` | `--smoke` scripted walkthrough, 19 steps: telemetry tab, takeoff, 5 camera views, camera feed, 6 fault injections, VAJRA panel, debug truth, pause/step/resume, record→Analysis→scrub→export, reset, parachute request, back to Quick Start, second session (indoor); screenshots in `logs/smoke/<run>/`; 0 tracebacks | PASS (scripted; found and fixed: Takeoff never armed, Telemetry plot length mismatch, Panda window lost its parent on a second session) | no human usability test; Qt window grabs show the native 3D area black (view captured separately) |
 | R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | flying acceptance soak: 93.8 FPS, p95 14.8 ms, p99 17.3 ms (AC) | PASS (AC power; battery throttling observed separately) | CPU-bound Python frame loop |
 | R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s, OFFBOARD route | five soak attempts: #1 ended at ~22 min, window closed, cause unknown; #2 parked aircraft (arming bug); #3 tree strike at 69 s; #4 crash at 27.7 min past the rendered ground edge (F-5); #5 full 30 min flying, no crash, memory flat, RTF 0.998 | PASS (attempt #5, after three defects fixed) | — |
-| R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | — | NOT RUN | — |
-| R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb | PASS | visual approximation; no CAD |
+| R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | Visual Quality measured at the display-limited 1701×1530 view: 90.6 FPS, p95 15.5 ms (PERFORMANCE.md) | NOT RUN at 2560×1440 (display cannot host it); measured at 1701×1530 | — |
+| R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb; glTF loaded and rendered in Panda3D (`logs/render_check/tarot650_glb.png`); found and fixed: carbon parts exported white (procedural node not exportable) | PASS | visual approximation; no CAD; the runtime simulator still uses its procedural model, the glTF is the editable/exportable asset |
 | R-MAP-1 | Bennett environment labelled honestly (§13) | `worlds.bennett` | label in UI and docs | PASS | not a survey |
 
-## Navigation scenarios (withheld-truth scoring)
+## Navigation suite at commit bfe6da3 (`scripts/run_nav_suite.py`, `logs/sim/nav_suite_bfe6da3.json`)
+
+Attitude error is estimate vs truth while airborne; hover 95 % radius is the true position spread in a POS_HOLD
+window, compared with the PCB spec target of ±0.30 m (95 %) at 2–10 m AGL.
+
+| Scenario | Max / final h-error (m) | Landing offset (m) | Roll-pitch RMS / max (°) | Yaw RMS (°) | Hover 95 % radius (m) | Recovery (s) | Notes |
+|---|---|---|---|---|---|---|---|
+| vo_square s1–s5 | 2.25 / 0.32; 1.56 / 0.22; 5.15 / 4.26; 2.23 / 0.15; 2.19 / 0.47 | 0.23; 0.37; 4.40; 0.26; 0.55 | 1.2–1.8 / 3.6–8.0 | 2.6–3.7 | 0.02; 0.17; 0.22; 0.03; 0.02 | — | seed 3 regressed vs earlier runs (landing 4.4 m) |
+| vo_square + gusty | 1.78 / 0.35 | 0.48 | 1.32 / 3.87 | 3.01 | **0.44 (FAIL vs 0.30)** | — | |
+| vo_square + fog | 2.24 / 0.48 | 0.56 | 1.31 / 4.42 | 3.26 | 0.02 | — | fog is visual-only |
+| vo_square + disturbed sensors | 1.78 / 0.21 | 0.31 | 2.24 / 5.85 | 3.28 | **0.55 (FAIL vs 0.30)** | — | |
+| vo_indoor | 0.76 / 0.23 | 0.24 | 0.88 / 2.86 | 3.39 | 0.02 | — | |
+| vo_tracking_loss | 0.83 / 0.82 | 0.36 | 0.68 / 1.77 | 2.63 | 0.22 | 0.06 | POS_HOLD on odometry 0.06 s after images return |
+| vo_low_light | 6.69 / 6.69 | 7.17 | 0.67 / 0.79 | 2.90 | — | — | VO refused; mission landed |
+| vo_gate_latch (4 m/s²) | 5.76 / 4.42 | 0.78 | 2.99 / 14.78 | 2.88 | 0.03 | 0.00 | forced reset path |
+| gps_denied_baseline s1–s3 (land rule off) | 304 / 677 / 329 | drift 102 / 135 / 108 | — | — | — | — | expected unaided drift |
+
+## Navigation scenarios (earlier runs, before the gate/reset/ground fixes)
 
 | Scenario | Seed | Route | Max est. error | Final est. error | Landing offset | Notes |
 |---|---|---|---|---|---|---|

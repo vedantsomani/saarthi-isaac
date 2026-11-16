@@ -52,13 +52,11 @@ def material(name, base, metallic=0.0, roughness=0.5, weave=False):
     bsdf.inputs["Base Color"].default_value = (*base, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
-    if weave:  # procedural carbon twill: checker -> colour ramp into base colour and roughness
-        nt = m.node_tree
-        tex = nt.nodes.new("ShaderNodeTexChecker")
-        tex.inputs["Scale"].default_value = 180.0
-        tex.inputs["Color1"].default_value = (*[c * 0.6 for c in base], 1)
-        tex.inputs["Color2"].default_value = (*[min(1, c * 1.6) for c in base], 1)
-        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if weave:
+        # A procedural checker linked into Base Color does not survive glTF export (the exporter falls
+        # back to white; seen 2026-11-16). Keep the exported material a plain dark clear-coated carbon;
+        # the visible twill weave is applied as a runtime texture by the simulator renderer.
+        bsdf.inputs["Coat Weight"].default_value = 0.6 if "Coat Weight" in bsdf.inputs else 0.0
     return m
 
 

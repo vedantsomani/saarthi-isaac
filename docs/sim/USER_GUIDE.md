@@ -4,6 +4,10 @@ Audience: anyone flying the simulator or running experiments on this laptop.
 
 ## Install and launch
 
+Use a short checkout path (e.g. `C:\src\isac`) or enable Windows long paths: PySide6 installs files whose
+full path exceeds 260 characters under deep directories. `setup_sim.bat` also sets a per-user Windows GPU
+preference (high performance) for the simulator's interpreters; skip with `SAARTHI_SKIP_GPU_PREF=1`.
+
 ```bat
 scripts\setup_sim.bat          :: once: creates .venv-sim, installs the lockfile, builds firmware, runs core tests
 scripts\saarthi_sim.bat        :: launches the GUI (Quick Start)
