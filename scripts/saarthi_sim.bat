@@ -1,7 +1,7 @@
 @echo off
 rem Launch the Saarthi desktop flight simulator with the project's isolated Python environment.
 setlocal
-set "PROJECT_ROOT=%~dp0.."
+for %%I in ("%~dp0..") do set "PROJECT_ROOT=%%~fI"
 set "PY=%PROJECT_ROOT%\.venv-sim\Scripts\python.exe"
 if not exist "%PY%" (
   echo [ERROR] .venv-sim not found. Run scripts\setup_sim.bat first.

@@ -4,7 +4,7 @@ rem Uses Isaac Sim's bundled Python 3.12 when present (no dependency on global P
 rem otherwise SAARTHI_PYTHON (any CPython 3.12 x64). Creates .venv-sim, installs the pinned
 rem lockfile, builds the firmware library and runs the fast pure tests.
 setlocal
-set "PROJECT_ROOT=%~dp0.."
+for %%I in ("%~dp0..") do set "PROJECT_ROOT=%%~fI"
 if not defined SAARTHI_PYTHON if exist "C:\isaacsim\kit\python\python.exe" set "SAARTHI_PYTHON=C:\isaacsim\kit\python\python.exe"
 if not defined SAARTHI_PYTHON (
   echo [ERROR] Set SAARTHI_PYTHON to a CPython 3.12 x64 interpreter.
