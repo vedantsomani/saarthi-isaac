@@ -19,6 +19,8 @@ import time
 
 from saarthi.app.host import SessionConfig, SimHost
 
+from saarthi.simcore.frames import q_to_euler
+
 from .convert import ned_to_ue_cm, q_frd_ned_to_ue
 from .solar import IST, sun_position
 
@@ -233,7 +235,9 @@ class UeBridge:
         lines = [f"SAARTHI SIM  t={sim.t:7.1f} s  RTF {h.real_time_factor:4.2f}{'  [PAUSED]' if h.paused else ''}",
                  f"{'ARMED' if a and a.armed else 'DISARMED'}  mode {a.mode_name if a else '-'}  "
                  f"AGL {agl:5.1f} m  GS {spd:4.1f} m/s  Vz {-v.s.vel[2]:+4.1f} m/s",
-                 f"battery {v.battery.voltage:5.2f} V  SOC {100 * v.battery.soc:3.0f} %"]
+                 f"battery {v.battery.voltage:5.2f} V  SOC {100 * v.battery.soc:3.0f} %",
+                 "attitude (sim truth) roll {:+5.1f} pitch {:+5.1f} yaw {:+6.1f} deg".format(
+                     *(math.degrees(x) for x in q_to_euler(v.s.q)))]
         if a:
             est = self.estimate_world(a)
             err = math.hypot(est[0] - pos[0], est[1] - pos[1])

@@ -48,10 +48,13 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | Visual Quality measured at the display-limited 1701×1530 view: 90.6 FPS, p95 15.5 ms (PERFORMANCE.md) | NOT RUN at 2560×1440 (display cannot host it); measured at 1701×1530 | — |
 | R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb; glTF loaded and rendered in Panda3D (`logs/render_check/tarot650_glb.png`); found and fixed: carbon parts exported white (procedural node not exportable) | PASS | visual approximation; no CAD; the runtime simulator still uses its procedural model, the glTF is the editable/exportable asset |
 | R-MAP-1 | Bennett environment labelled honestly (§13) | `worlds.bennett` | label in UI and docs | PASS | not a survey |
-| R-UE-1 | Unreal Engine 5 view, display/input only, geometry shared with physics | `saarthi/ue/*`, `unreal/` (content-only project; editor-Python level builder; in-game Python runtime) | levels for all three worlds built from the physics obstacle list (`scripts/ue_build.py`, build fails on any material compile error); live flights with screenshots (test range calm; Bennett calm and summer preset); `tests/ue` 22 tests (frame conversion with known attitudes, solar position, bridge packets/input/UDP, estimate frame, observer clearance) | PASS | Python-driven view (no C++ module: the .NET Framework SDK that UBT needs is not installed); HUD is engine debug text; trees are lumpy ellipsoids, no wind sway (material graph failed to compile, disabled); keyboard/gamepad in the Unreal window not exercised by hand |
+| R-UE-1 | Unreal Engine 5 view, display/input only, geometry shared with physics | `saarthi/ue/*`, `unreal/` (content-only project; editor-Python level builder; in-game Python runtime) | levels for all three worlds built from the physics obstacle list (`scripts/ue_build.py`, build fails on any material compile error); live flights with screenshots (test range calm; Bennett calm and summer preset); `tests/ue` 22 tests (frame conversion with known attitudes, solar position, bridge packets/input/UDP, estimate frame, observer clearance) | PASS | Python-driven view (no C++ module: the .NET Framework SDK that UBT needs is not installed); HUD is engine debug text; geometry is simple (box buildings, ellipsoid trees, no wind sway: that material graph failed to compile and is disabled); keyboard verified with synthetic key events through `saarthi_unreal.bat` (take-off, circle, camera cycle, quit); gamepad not tested |
 | R-ENV-1 | Real-world site environment (sun, weather, wind, temperature) | `ue/solar.py` (NOAA solar position for Bennett), `SITE_PRESETS` (Greater Noida winter/summer/monsoon: temperature → air density, 10 m wind with power-law shear, gusts), Unreal sky/haze/fog | `test_solar.py` (solstice noon elevations ±0.3°, due-south winter noon); `test_environment_site.py` (shear law, 41 °C ≈ 9 % thinner air, legacy presets unchanged); Unreal sun direction logged and checked against expected vector | PASS (models) | climate values are typical seasonal conditions, not site measurements: PROVISIONAL; no rain, dust or building wake models |
 
 ## Navigation suite at commit bfe6da3 (`scripts/run_nav_suite.py`, `logs/sim/nav_suite_bfe6da3.json`)
+
+Historical: measured before the texture-seed fix (F-7), when each process drew different nav textures.
+See the re-run at HEAD below for current numbers.
 
 Attitude error is estimate vs truth while airborne; hover 95 % radius is the true position spread in a POS_HOLD
 window, compared with the PCB spec target of ±0.30 m (95 %) at 2–10 m AGL.
@@ -67,6 +70,26 @@ window, compared with the PCB spec target of ±0.30 m (95 %) at 2–10 m AGL.
 | vo_low_light | 6.69 / 6.69 | 7.17 | 0.67 / 0.79 | 2.90 | — | — | VO refused; mission landed |
 | vo_gate_latch (4 m/s²) | 5.76 / 4.42 | 0.78 | 2.99 / 14.78 | 2.88 | 0.03 | 0.00 | forced reset path |
 | gps_denied_baseline s1–s3 (land rule off) | 304 / 677 / 329 | drift 102 / 135 / 108 | — | — | — | — | expected unaided drift |
+
+## Navigation suite at HEAD after the texture-seed fix (`logs/sim/nav_suite_3f37b5c.json`, 2026-11-16)
+
+Run on commit 3f37b5c plus uncommitted Unreal-runtime/doc edits (no simulator-core changes). Same columns.
+Roll-pitch figures are *estimate error*, not attitude motion (see F-9 for the oscillation).
+
+| Scenario | Max / final h-error (m) | Landing offset (m) | Roll-pitch RMS / max (°) | Yaw RMS (°) | Hover 95 % radius (m) | Recovery (s) | Notes |
+|---|---|---|---|---|---|---|---|
+| vo_square s1–s5 | 1.88 / 0.32; 1.48 / 0.50; 2.42 / 1.03; 2.53 / 0.31; 2.74 / 0.89 | 0.25; 0.47; 0.84; 0.32; 0.94 | 1.2–1.7 / 3.5–5.2 | 2.8–3.4 | 0.03; 0.16; 0.19; 0.03; 0.01 | — | no 4 m outlier with stable textures |
+| vo_square + gusty | 1.84 / 0.56 | 0.51 | 1.33 / 3.16 | 3.03 | 0.22 (within 0.30) | — | was 0.44 with that run's textures |
+| vo_square + fog | 2.51 / 0.82 | 0.74 | 1.41 / 6.03 | 3.24 | 0.02 | — | fog is visual-only |
+| vo_square + disturbed sensors | 2.42 / 0.65 | 0.63 | 2.10 / 5.12 | 3.41 | **0.44 (FAIL vs 0.30)** | — | |
+| vo_indoor | 0.85 / 0.23 | 0.22 | 0.92 / 3.31 | 3.39 | 0.02 | — | |
+| vo_tracking_loss | 1.28 / 1.27 | 0.18 | 0.70 / 2.00 | 2.64 | 0.22 | 0.06 | |
+| vo_low_light | 6.69 / 6.69 | 7.17 | 0.67 / 0.79 | 2.90 | — | — | VO refused; mission landed |
+| vo_gate_latch (4 m/s²) | 4.95 / 4.89 | 1.12 | 1.95 / 8.13 | 2.95 | 0.03 | 0.00 | forced reset path |
+| gps_denied_baseline s1 | 304 / 304 | drift 102 | — | — | — | — | expected unaided drift |
+
+Single run per seed: differences from the bfe6da3 table show sensitivity to the ground texture, not an
+improvement in the navigation stack.
 
 ## Navigation scenarios (earlier runs, before the gate/reset/ground fixes)
 
@@ -119,3 +142,12 @@ window, compared with the PCB spec target of ±0.30 m (95 %) at 2–10 m AGL.
   Bennett tree line and struck rotor 2 at 2.8 m/s, 4 s after lift-off. ALT_HOLD holds height only. The
   Unreal bridge now hands over to POS_HOLD (VO) as soon as the aircraft is 0.6 m off the ground; the same
   wind then held position within 0.3–0.6 m. The Qt GUI's Takeoff button still climbs in ALT_HOLD.
+- **F-9 (flight control, open):** with VO as the horizontal position source the aircraft oscillates hard in
+  attitude: calm air, test range, measured on sim truth over 3 s windows: POS_HOLD hover up to 14° roll /
+  12.5° pitch; OFFBOARD with a fixed setpoint up to 24° / 22°; flying the 1 m/s circle, roll −13…+17° and
+  pitch −24…+17° within single seconds. ALT_HOLD (no position loop) stays within ~2°. Position error stays
+  small (hover spec met in calm air), so earlier evidence did not show it; the Unreal FPV view made it
+  visible. Likely cause: VO velocity noise/latency through the firmware's position/velocity gains. Needs a
+  tuning/estimator decision by the owner (filtering the odometry velocity, lower velocity-loop gain, or
+  latency compensation); not changed here. The Unreal HUD shows sim-truth and Unreal-actor attitude side by side
+  (they agree to 0.1°, which is how the Unreal view was ruled out as the cause).

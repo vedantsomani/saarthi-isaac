@@ -129,7 +129,9 @@ if os.environ.get("SAARTHI_UE_MODE") == "view":
     def send_input(stats=None):
         pc = S["pc"]
         held = {k for k, key in S["keys"].items() if pc.is_input_key_down(key)}
-        pressed = sorted(held - S["prev_held"])
+        # edge = newly held, or pressed and released within one frame (a quick tap)
+        tapped = {k for k, key in S["keys"].items() if pc.was_input_key_just_pressed(key)}
+        pressed = sorted((held - S["prev_held"]) | tapped)
         S["prev_held"] = held
         pad = [pc.get_input_analog_key_state(k) for k in S["axes"]]
         out = {"held": sorted(held), "pressed": [p for p in pressed if p not in ("C", "Escape")], "pad": pad}
@@ -196,7 +198,9 @@ if os.environ.get("SAARTHI_UE_MODE") == "view":
         if "hud" in m:
             S["last_hud"] = m["hud"]
         cam = CAMERAS[S["cam"]]
-        text = S["last_hud"] + f"\ncamera: {cam}  (C to change)   view {S.get('fps', 0):.0f} FPS" \
+        ar = S["drone"].get_actor_rotation()
+        text = S["last_hud"] + f"\nattitude (Unreal actor) roll {ar.roll:+5.1f} pitch {ar.pitch:+5.1f} yaw {ar.yaw:+6.1f} deg" \
+            + f"\ncamera: {cam}  (C to change)   view {S.get('fps', 0):.0f} FPS" \
             + "\nUnreal = display only. Navigation camera = deterministic headless renderer (not this image)."
         optional("hud", lambda: unreal.SystemLibrary.print_string(
             S["world"], text, True, False, unreal.LinearColor(0.9, 0.95, 1.0, 1), 0.0, "saarthi_hud"))
@@ -252,8 +256,13 @@ if os.environ.get("SAARTHI_UE_MODE") == "view":
                 json.dump(out, fh, indent=1)
         unreal.SystemLibrary.execute_console_command(S.get("world"), "quit")
 
-    def tick(dt):
+    def tick(engine_dt):
         try:
+            # Frame interval from the wall clock: the engine's tick dt is clamped (max 0.125 s), which would
+            # hide long stalls in the statistics.
+            now = time.perf_counter()
+            dt = now - S["last_wall"] if S.get("last_wall") else engine_dt
+            S["last_wall"] = now
             S["frame"] += 1
             if not S["ready"]:
                 S["ready"] = setup()

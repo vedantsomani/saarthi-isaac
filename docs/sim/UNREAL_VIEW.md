@@ -4,9 +4,11 @@ Audience: people running the simulator with the Unreal view, and whoever maintai
 
 ## What it is
 
-An Unreal Engine 5.8 window that shows the simulation photorealistically: Lumen global illumination and
-reflections, virtual shadow maps, a physically based sky atmosphere with volumetric clouds, height fog, and the
-real sun position over Bennett for the chosen date and time. The simulation itself is the same Python/C core
+An Unreal Engine 5.8 window that shows the simulation with physically based lighting: Lumen global
+illumination and reflections, virtual shadow maps, a physically based sky atmosphere with volumetric clouds,
+height fog, and the real sun position over Bennett for the chosen date and time. The lighting is high-end;
+the **geometry is not**: buildings are textured boxes, trees are smooth ellipsoids and the ground is a flat
+textured plane (all generated from the physics world, no scanned or artist assets). It is not photoreal. The simulation itself is the same Python/C core
 as the Qt GUI: Saarthi `fc.c` + `fcm.c` SITL, 8 sensor instances, the G474 and parachute models, companion
 VO and VAJRA. Unreal **draws and reads the keyboard/gamepad; it never moves the aircraft**.
 
@@ -70,13 +72,22 @@ Cyan sphere = where the firmware believes the aircraft is (its estimate), so VO 
 
 ## Measured (RTX 5070 Laptop, 1920×1080 window, Epic, AC power; full simulation core running alongside)
 
-| Run | Frames | FPS | p50 / p95 / p99 ms | > 50 ms | Sim RTF |
-|---|---|---|---|---|---|
-| test range, calm, flying circle | 1,800 | 81.7 | 12.1 / 13.6 / 14.7 | 3 | 0.999 |
-| Bennett, summer preset, take-off + POS_HOLD + circle | 1,800 | 80.5 | 12.3 / 13.6 / 14.3 | 3 | 0.996 (min 0.84) |
+| Run (evidence file in `logs/bench/`) | Frames | FPS | p50 / p95 / p99 ms | worst | > 50 ms | Sim RTF |
+|---|---|---|---|---|---|---|
+| test range, calm, take-off + circle (`unreal_test_range_epic_20261116_145302.json`) | 1,800 | 82.5 | 12.1 / 13.7 / 14.7 | 17.0 ms | 0 | 1.00 (min 0.995) |
+| Bennett, summer preset, take-off + POS_HOLD + circle (`unreal_bennett_epic_20261116_145340.json`) | 1,800 | 80.3 | 12.5 / 13.8 / 14.4 | 15.7 ms | 0 | 1.00 (min 0.996) |
+| test range, High, flown with real keypresses (`unreal_test_range_high_20261116_144601.json`, before the timing fix) | 4,161 | 128 | 7.8 / 9.1 / 9.8 | — | 0 | 1.00 |
 
-Frame times are the game-thread tick interval measured by the runtime after 240 warm-up frames
-(`logs/bench/unreal_*.json`). These are short runs; no 30-minute Unreal soak has been run.
+Frame intervals are wall-clock (`perf_counter`) times between game-thread ticks after 240 warm-up frames
+(the engine's own tick dt is clamped at 125 ms and was not used). Short runs; no 30-minute Unreal soak.
+
+## Verified interactively (2026-11-16)
+
+Launched through `scripts\saarthi_unreal.bat`; real key events sent to the focused Unreal window
+(T, W held, O, C, C, Esc): the take-off armed and climbed, handed over to POS_HOLD, the OFFBOARD circle
+started, the camera cycled chase → FPV → observer, Esc quit Unreal and the bridge cleanly. The HUD was
+captured from the screen (it does not appear in Unreal `shot` screenshots). `--quality high` applied the
+level-2 scalability groups (checked in the Unreal log). Gamepad input was not tested (no gamepad attached).
 
 ## Known limitations (honest list)
 
@@ -86,7 +97,17 @@ Frame times are the game-thread tick interval measured by the runtime after 240 
 - HUD = engine debug text (top-left), not a designed UI. Screenshots taken with `shot` omit it.
 - Trees are lumpy ellipsoids inscribed in their physics cylinders (small black facets at the crown poles);
   wind sway is implemented but disabled because its material graph fails to compile on 5.8.
-- Keyboard/gamepad in the Unreal window have not been exercised by hand; the benchmark drives the pilot
-  through the same `PilotInput` code the keys use.
+- Gamepad input not tested. Keyboard tested with synthetic key events, not by a person flying it.
 - The 30 fps FPV requirement still refers to the Qt GUI's camera panel; the Unreal FPV is a full-screen view.
+- The FPV view shows strong attitude oscillation in POS_HOLD/OFFBOARD on VO. That is real simulator
+  behaviour (finding F-9 in VALIDATION.md), not a display error: the HUD prints sim-truth and Unreal-actor
+  attitude, which agree.
+- The parachute model reads the 10 m wind (it does not apply the new height shear), so under the site
+  presets its drift is slightly overstated near the ground.
 - Not exercised: Cinematic/Performance presets, the indoor world in a flight, monsoon/winter presets in Unreal.
+
+## Disk use (this machine)
+
+Unreal engine install ~30 GB (`D:\UE_5.8`). Project-generated, git-ignored: `unreal/SaarthiUE/Content` 36 MB,
+`Intermediate` 119 MB, `Saved` 9 MB, `assets/generated/ue` 52 MB; Unreal's shared shader/derived-data cache
+in `%LOCALAPPDATA%\UnrealEngine` ~0.6 GB. All regenerate with `scripts\ue_build.py`.
