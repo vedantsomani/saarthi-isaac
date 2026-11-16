@@ -102,6 +102,7 @@ class Simulation:
         self.wall_time_s = 0.0
         self.firmware_events: list[dict] = []
         self.truth: Truth | None = None
+        self._outside_logged = False
 
     # ---------------------------------------------------------------- inputs
     def set_command(self, command: CommandFrame) -> None:
@@ -156,6 +157,12 @@ class Simulation:
                                     tuple(a + b for a, b in zip(load.torque_body, extra.torque_body)),
                                     load.added_mass + extra.added_mass)
         v.load = load
+        if self.world is not None and not self._outside_logged:
+            n, e = v.s.pos[0], v.s.pos[1]
+            if max(abs(n), abs(e)) > self.world.extent_m * 1.5:
+                self._outside_logged = True
+                v.events.append({"t": t, "event": "left_world_extent", "pos_ned": [round(n, 1), round(e, 1)],
+                                 "extent_m": self.world.extent_m})
         if self.recorder is not None:
             self.recorder.sample(self)
         self.wall_time_s += time.perf_counter() - wall

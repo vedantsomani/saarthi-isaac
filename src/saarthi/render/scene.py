@@ -38,7 +38,10 @@ class WorldView:
         return np_
 
     def _build_ground(self) -> None:
-        e = self.world.extent_m * 1.6
+        # The physics ground plane is unbounded, so the rendered ground must not end where an aircraft can
+        # fly: a finite 640 m quad let the nav camera see the void at the edge and VO diverged (soak,
+        # 2026-11-16). 3 km half-size; UVs stay small enough for float32 precision at 6 m tiles.
+        e = max(3000.0, self.world.extent_m * 1.6)
         kind = {"campus": "grass", "floor": "floor"}.get(self.world.ground_material, self.world.ground_material)
         tile = 6.0 if kind != "floor" else 3.0
         mb = MeshBuilder("ground")

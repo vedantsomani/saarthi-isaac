@@ -54,6 +54,8 @@ class Pilot:
     throttle: float = 0.0
     mode: str = "ALT_HOLD"
     arm_request: int = ARM_KEEP
+    sp_ned: tuple = (0.0, 0.0, 0.0)   # OFFBOARD setpoint (companion/mission), local NED
+    sp_yaw: float = 0.0
 
 
 class SimHost:
@@ -172,7 +174,7 @@ class SimHost:
     def command(self) -> CommandFrame:
         p = self.pilot
         return CommandFrame(time_us=self.sim.time_us, arm=p.arm_request, mode=MODES[p.mode],
-                            sticks=(p.roll, p.pitch, p.yaw, p.throttle))
+                            sticks=(p.roll, p.pitch, p.yaw, p.throttle), sp_pos_ned=tuple(p.sp_ned), sp_yaw=p.sp_yaw)
 
     def arm(self) -> None:
         self.pilot.arm_request = ARM

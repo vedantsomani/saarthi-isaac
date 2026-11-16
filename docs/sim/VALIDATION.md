@@ -79,4 +79,10 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
   convergence takes seconds (observed: 15° roll error after 1.5 s). Recommend averaging over a still period.
 - **F-3 (G474 design gap):** the documented airborne response to H7 loss is an unspecified "G474-owned failsafe";
   the model uses PROVISIONAL motors-off. The real choice (motors off + chute, hold, or land) needs owner design.
+- **F-5 (simulator defect, fixed):** the rendered ground ended at ±320 m on the test range while the physics
+  ground is unbounded. In a 28-minute stick-pattern soak the hold point drifted 200 m south (the estimate
+  tracked it within ~2.4 m), the nav camera then saw past the ground edge, VO produced sign-wrong velocity
+  and the controller ran away into the ground at t = 1,672 s. Fixed: 3 km rendered ground, a
+  `left_world_extent` event, and a repeatable OFFBOARD benchmark route. Lesson recorded: physics and
+  rendering must share *all* geometry, including the ground extent, not just the obstacle list.
 - **F-4 (camera mount):** with the provisional FPV position the front prop discs enter the upper image corners.

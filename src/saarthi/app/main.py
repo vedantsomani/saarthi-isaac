@@ -860,13 +860,15 @@ class Benchmark:
             if el - self.armed_at < 5:
                 p.throttle = 0.8
             else:
-                # Zero-yaw circle in POS_HOLD: velocity vector rotates at 0.4 rad/s with |v| ~1 m/s,
-                # i.e. a ~2.6 m-radius loop about the hold point (clearance checked for the start area).
-                h.set_mode("POS_HOLD")
+                # Repeatable route: OFFBOARD 10 m-radius circle about the takeoff point at 5 m AGL,
+                # one lap per ~63 s (~1 m/s). Unlike a stick pattern it cannot drift away over 30 min.
+                fly = el - self.armed_at - 5.0
+                h.set_mode("OFFBOARD")
                 p.throttle = 0.5
-                p.pitch = 0.35 * math.sin(0.4 * el)
-                p.roll = 0.35 * math.cos(0.4 * el)
-                p.yaw = 0.0
+                p.roll = p.pitch = p.yaw = 0.0
+                w = 0.1
+                p.sp_ned = (10.0 * math.sin(w * fly), 10.0 * (1.0 - math.cos(w * fly)), -5.0)
+                p.sp_yaw = 0.0
 
     def record(self, dt: float, render_wall: float) -> None:
         el = time.perf_counter() - self.t0
