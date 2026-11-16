@@ -23,10 +23,37 @@ COLUMNS = ["t", "truth_n", "truth_e", "truth_d", "truth_vn", "truth_ve", "truth_
 
 
 class Recorder:
-    def __init__(self, rate_hz: float = 100.0) -> None:
+    """Rows are buffered in memory and spilled to a temporary multi-member gzip every `spill_rows`
+    rows, so memory stays bounded on long recordings (30-min soak grew ~80 MB before spilling)."""
+
+    def __init__(self, rate_hz: float = 100.0, spill_rows: int = 3000) -> None:
         self.rate_hz = rate_hz
         self.rows: list[list] = []
         self._next = 0.0
+        self.spill_rows = spill_rows
+        self._spill: Path | None = None
+        self.total_rows = 0
+
+    @staticmethod
+    def _fmt(row):
+        return [f"{x:.6g}" if isinstance(x, float) else x for x in row]
+
+    def _flush_spill(self) -> None:
+        if not self.rows:
+            return
+        if self._spill is None:
+            import tempfile
+            fd, name = tempfile.mkstemp(prefix="saarthi_trace_", suffix=".csv.gz")
+            import os
+            os.close(fd)
+            self._spill = Path(name)
+            with gzip.open(self._spill, "wt", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow(COLUMNS)
+        with gzip.open(self._spill, "at", newline="", encoding="utf-8") as f:   # new gzip member per chunk
+            w = csv.writer(f)
+            for row in self.rows:
+                w.writerow(self._fmt(row))
+        self.rows.clear()
 
     def sample(self, sim) -> None:
         if sim.t + 1e-9 < self._next or sim.actuator is None:
@@ -45,14 +72,25 @@ class Recorder:
             odo.pos_ned[0] if odo else math.nan, odo.pos_ned[1] if odo else math.nan, odo.quality if odo else 0,
             v.contact_force,
         ])
+        self.total_rows += 1
+        if len(self.rows) >= self.spill_rows:
+            self._flush_spill()
 
     def write(self, directory: Path, *, summary: dict, events: list[dict]) -> None:
         directory.mkdir(parents=True, exist_ok=True)
-        with gzip.open(directory / "trace.csv.gz", "wt", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow(COLUMNS)
-            for row in self.rows:
-                w.writerow([f"{x:.6g}" if isinstance(x, float) else x for x in row])
+        target = directory / "trace.csv.gz"
+        if self._spill is not None:
+            self._flush_spill()
+            import shutil
+            shutil.move(str(self._spill), target)
+            self._spill = None
+        else:
+            with gzip.open(target, "wt", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(COLUMNS)
+                for row in self.rows:
+                    w.writerow(self._fmt(row))
+            self.rows.clear()
         (directory / "events.json").write_text(json.dumps(events, indent=1, default=str), encoding="utf-8")
         (directory / "summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
 

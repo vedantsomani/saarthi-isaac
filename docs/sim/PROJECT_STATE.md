@@ -1,55 +1,47 @@
 # Desktop simulator: compact project state
 
-Branch `sim-desktop` (from `main` 2977ea4). Updated in place; newest facts win.
-Coordinator model: Claude Opus 5.5 (host default; Haiku coordinator not selectable). Workers: Haiku 5.5 via
-`model: haiku`. Sonnet escalations: none. Token/cost totals: not observable by the coordinator → unknown.
+Branch `sim-desktop` (from `main` 2977ea4), not pushed. Updated in place; newest facts win.
+Models: coordinator Claude Opus 5.5 (host default; a Haiku coordinator was not selectable). Workers run on
+Haiku via the Agent tool: H1 research (simulator comparison), H3 VAJRA/netsim, H3 safety/parachute/SE050. No
+Sonnet escalations. Token/cost totals are not observable by the coordinator: unknown.
 
 ## Confirmed facts (source)
 - Laptop: Galaxy Book6 Ultra, Core Ultra 7 356H 16C, 31.4 GB RAM, RTX 5070 Laptop 8151 MiB, driver 616.92,
-  Win 11 10.0.26320, 242 GB free on C:. (WMI, nvidia-smi, 2026-11-16)
-- Isaac Sim installed: 6.1.0-rc.26 at `C:\isaacsim` (VERSION file); repo docs still say 6.0.1-rc.7.
-- Blender 5.2, Autodesk Fusion (webdeploy), CMake, LLVM clang (MSVC target), MSYS2 gcc, Rust stable. No Unreal
-  Engine yet (owner installing 2026-11-16), no ProVerif, no `gh`.
-- Firmware: `firmware/src/fc.c` portable C11 "Saarthi flight-controller core", single IMU/baro/mag input, Mahony
-  AHRS + complementary position filter; POS_HOLD/OFFBOARD require GPS.
-- PCB (`C:\Projects\saarthi-v1-pcb`, docs/SPEC.md, DECISIONS.md): main STM32H753IIT6 (alt H743IIT6), safety/IO
-  STM32G474VET6. IMUs: ICM-45686, ISM330DHCX, BMI088 (H7); ICM-42688-P (G474). Baros: ICP-20100, BMP581 (H7 SPI5);
-  BMP390 (G474 I2C2). Onboard mag: MMC5983MA on H7 SPI5 CS PF10 (D463, v2 core). G474 owns all 12 outputs, RC,
-  and the parachute servo latch (P2_parachute.md: joint H7+G474 arm, watchdog-latched failover, servo latch,
-  no pyro). Secure element: NXP SE050 on I2C4 0x48; VAJRA keys wrapped by SE050. Declared nav additions in
-  SPEC: PAA3905 optical-flow (DroneCAN), TF-Luna lidar modules, companion computer on Ethernet.
-- VAJRA: `%USERPROFILE%\Documents\...\Vajra (local path in configs/local/paths.yaml)` — **Python** (cryptography 46.0.6,
-  pqcrypto 0.4.0 ML-KEM-768/ML-DSA-65, X25519, ChaCha20-Poly1305, dissononce Noise), 2 ProVerif models,
-  53/53 own tests pass in `.venv-sim`. Single commit 247a4ba. **Rust implementation not found** (local search;
-  `gh` unavailable) — discrepancy with brief.
+  Win 11 10.0.26320. Power alternated between battery and AC during measurements (recorded per run).
+- Isaac Sim installed: 6.1.0-rc.26 (`C:\isaacsim`); repo docs still say 6.0.1-rc.7. Unreal Engine: owner
+  installing on 2026-11-16; not present at last check.
+- Blender 5.2.1 LTS, Autodesk Fusion (no Tarot/Saarthi mechanical CAD found), LLVM clang, MSYS2 gcc, CMake, Rust.
+- Firmware: existing portable C11 `fc.c`; NEW `fcm.c` multi-sensor front end; NEW odometry input + innovation gate.
+- PCB facts (PCB project docs/SPEC.md, DECISIONS.md D463/D464/D72, P2_parachute.md): H753 main (H743 alt), G474
+  safety/IO owning all outputs and the parachute servo latch; IMUs ICM-45686/ISM330DHCX/BMI088 (H7) +
+  ICM-42688-P (G474); baros ICP-20100/BMP581 (H7) + BMP390 (G474); mag MMC5983MA (H7 SPI5); SE050.
+- VAJRA: Python implementation (external checkout; path in git-ignored `configs/local/paths.yaml`), 53/53 own
+  tests pass; ML-KEM-768/X25519/ML-DSA-65/ChaCha20-Poly1305 verified in source. Rust implementation not found.
 
-## Provisional assumptions (labelled PROVISIONAL in configs)
-- Tarot Iron Man 650-class geometry/mass/props/battery: no CAD or measurements found.
-- Sensor noise specs: datasheet-typical values, not calibrated units.
+## Provisional assumptions (labelled in configs)
+Airframe mass/inertia/propulsion/battery (Tarot 650-class estimates); sensor error parameters (datasheet-class,
+unverified); G474 timeouts and airborne failsafe; parachute canopy/latency/envelope; companion compute timing;
+TF-Luna rangefinder spec; nav-camera exposure gate thresholds; G474 IMU link latency.
 
 ## Missing inputs (exact)
-- Tarot frame CAD / measured mass, inertia, thrust-stand data, battery curves, flight logs.
-- Parachute latch servo part, stall current, deploy pulse spec; canopy drag/opening data.
-- SE050 applet/firmware configuration actually used; real VAJRA key provisioning flow.
-- Rust VAJRA source (if it exists). ProVerif binary.
-- Physical HIL bench (not authorised; never energise actuators).
-
-## Baseline checks (2026-11-16)
-- Repo pure tests (`.venv-sim`, not isaacsim): 473 passed, 10 skipped, 8 collection errors (modules needing torch).
-- `scripts/build_firmware.py --test`: FC_TESTS_PASS with MSYS gcc and with LLVM clang (new MSVC `.def` path).
-- `scripts/run_sitl.py --seeds 2`: 16/16 PASS (~7× real time).
-- VAJRA pytest: 53 passed.
+Tarot CAD / measured mass, inertia, thrust stand, battery curves, flight logs; parachute latch servo part and
+canopy data; SE050 applet configuration; Rust VAJRA (if it exists); ProVerif binary; authorised HIL bench.
 
 ## Decisions
-- D-S1 Foundation: shared Python/C core + Panda3D frontend (docs/sim/FOUNDATION_DECISION.md).
-- D-S2 Keep `fc.c` behaviour; add clearly labelled NEW modules: multi-sensor redundancy front-end and external
-  odometry input. These are new code written 2026-11-16, not pre-existing Saarthi behaviour.
+- D-S1 Foundation: shared Python/C core + Panda3D/Qt frontend (FOUNDATION_DECISION.md); Unreal probe pending install.
+- D-S2 Firmware changes are additive and labelled NEW (fcm.c, odometry input, gate).
+- D-S3 Navigation: companion downward optical-flow VO + rangefinder (declared addition), not full VIO.
+- D-S4 Mission-level land after 3 s without horizontal position (configurable; not firmware policy).
 
-## Environment / commands
-- Env: `C:\isaacsim\kit\python\python.exe -m venv .venv-sim` then `pip install -r requirements-sim.lock`.
-- Firmware: `.venv-sim\Scripts\python.exe scripts\build_firmware.py --test`
+## Runnable commands
+- Setup: `scripts\setup_sim.bat`; GUI: `scripts\saarthi_sim.bat`; headless: `.venv-sim\Scripts\python.exe scripts\sim_run.py <scenario.yaml>`
+- Tests: `.venv-sim\Scripts\python.exe -m pytest -q -p no:cacheprovider tests\simcore tests\netsim` (139 pass);
+  firmware: `scripts\build_firmware.py --test` (FC + FCM pass); legacy SITL `scripts\run_sitl.py` (8/8).
+- Benchmark: `... -m saarthi.app.main --autostart --benchmark 60 --world test_range --size 1920x1080`
+- Blender asset: see ASSETS.md.
 
 ## Next runnable actions
-1. simcore: frames, config, environment, battery, RK4 vehicle, 4 IMU/3 baro/mag instances, faults, tests.
-2. Firmware: redundancy front-end + odometry input + C tests; Python bindings.
-3. Headless scenarios, recorder, GPS-denied drift baseline.
+1. Unreal render probe with the same workload once UE is installed.
+2. Estimator-level VO/inertial consistency check (finding F-1) — owner decision on firmware estimator design.
+3. Move FPV post-processing to a GPU shader to reach p95 ≤ 20 ms with the camera panel open.
+4. Visual Quality 1440p evaluation; second-machine clean-checkout setup test.

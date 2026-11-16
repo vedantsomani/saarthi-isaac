@@ -24,9 +24,11 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-GPS-1 | GPS disabled in mission, estimator inputs, controller interface (§8) | sensor loader refuses GPS; fcm never sets GPS_NEW | `test_ground_truth_cannot_enter_firmware_path`; fcm test asserts no GPS flag | PASS | — |
 | R-GPS-2 | Ground truth cannot reach estimator/controller (§8) | `Truth` only to sensors/recorder/renderer | audit test (type whitelist on every firmware call) | PASS | renderer uses true pose to draw the scene (that is the camera's physics) |
 | R-NAV-1 | Drift baseline with specified sensors only (§8) | `gps_denied_baseline.yaml` | 3 seeds, 60 s: max estimate error 381 / 670 / 287 m, aircraft drift 209 / 187 / 119 m; POS_HOLD fell back to ALT_HOLD | PASS (expected drift demonstrated) | uncalibrated accel bias dominates |
-| R-NAV-2 | Declared camera/IMU navigation scenario, accuracy vs withheld truth (§8) | companion VO + TF-Luna + `fc.c` odometry input | `vo_square` seed 1: max error 1.94 m, final 0.23 m, landed 0.31 m from home over a 20 m square | PASS (1 seed; see NAV table below for more) | not full VIO; flat-ground assumption |
-| R-NAV-3 | Tracking loss and recovery (§8) | ODOM timeout → ALT_HOLD fallback; reset counter re-anchoring | `vo_tracking_loss.yaml` | NOT RUN (pending) | — |
-| R-NAV-4 | Low light / low texture / indoor (§8) | presets + indoor world | `vo_low_light.yaml`, `vo_indoor.yaml` | NOT RUN (pending) | — |
+| R-NAV-2 | Declared camera/IMU navigation scenario, accuracy vs withheld truth (§8) | companion VO + TF-Luna + `fc.c` odometry input | `vo_square` seeds 1–5: max error 1.8–2.6 m, final 0.3–0.8 m, landing 0.3–0.9 m from home over a 20 m square | PASS (simulated scenario; no real-world accuracy claimed) | not full VIO; flat-ground assumption |
+| R-NAV-3 | Tracking loss and recovery (§8) | ODOM timeout → ALT_HOLD fallback; companion frame reset → FC re-anchor | `vo_tracking_loss.yaml` (4 s camera blackout in POS_HOLD) | PASS: fallback to ALT_HOLD within 0.3 s, recovery to POS_HOLD with 1 frame reset, max error 1.23 m | drift during outage (2.3 m landing offset) |
+| R-NAV-4a | Indoor navigation (§8) | indoor world + floor texture | `vo_indoor.yaml` | PASS: max error 0.68 m, landing 0.22 m | synthetic texture |
+| R-NAV-4b | Low light (§8) | VO exposure gate + mission land rule | `vo_low_light.yaml` | FAIL for navigation capability (VO unusable: 100 % frames underexposed, no auto-exposure modelled); PASS for safe handling (fallback → LAND at t = 9 s, landed 7.2 m from home, no collision) | see finding F-1 |
+| R-NAV-6 | Outlier rejection of odometry (§8) | NEW firmware innovation gate; companion quality gate | `test_odometry_gate` (C), low-light reruns | PASS for gross velocity disagreement; FAIL for consistent-but-wrong VO (finding F-1) | needs inertial cross-check (EKF) |
 | R-NAV-5 | Companion as separate compute with latency/drops (§8) | `companion/provider.py` modelled timing | busy-drop and latency queue in code; summaries in run JSON | PASS (modelled) | timing PROVISIONAL, not measured on target |
 | R-MCU-1 | H7 freeze / heartbeat loss response per design (§9) | `safety_mcu.py` (FW-3, D72, D464) | `test_h7_freeze_cuts_motors_then_in_envelope_parachute` (motors off ≤ 0.2 s); 77 unit tests | PASS (functional model) | airborne G474 failsafe content unspecified in design → PROVISIONAL motors-off |
 | R-MCU-2 | Integration levels distinguished (§9) | UI labels, run summaries | Telemetry/Engineering panels; summary `controller`/`output_stage` fields | PASS | — |
@@ -39,10 +41,10 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | R-VAJ-4 | Rekeying (§11) | — | VAJRA has no rekey implementation | BLOCKED (not in VAJRA) | — |
 | R-VAJ-5 | ProVerif models run (§11) | — | ProVerif not installed | NOT RUN | queries listed in VAJRA_INTEGRATION.md |
 | R-CAM-1 | Scene-dependent onboard camera, calibration, timestamps (§14) | `render/camera.py` | render checks (`logs/render_check`), intrinsics in every Frame, exposure-midpoint stamps | PASS | no motion blur / rolling shutter / auto-exposure |
-| R-CAM-2 | 720p30 camera, p95 capture→display ≤ 100 ms (§16) | async post stage | GUI bench: 1,592 FPV frames / 60 s (26.5 Hz), p95 53–60 ms | PASS for latency; FAIL marginal for 30 Hz (26.5 Hz shown) | display rate limited by CPU post stage |
+| R-CAM-2 | 720p30 camera, p95 capture→display ≤ 100 ms (§16) | async post stage | 30-min soak: 42,361 FPV frames (23.5 fps shown), p95 34.9 ms | PASS for latency; FAIL for 30 fps display rate | display rate limited by CPU post stage |
 | R-GUI-1 | Quick Start, Flight, Telemetry, Engineering, Network, Analysis (§15) | `saarthi/app` | exercised by scripted benchmark sessions; manual walkthrough by the owner NOT RUN | PASS (scripted) | no human usability test |
-| R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | see PERFORMANCE.md | FAIL with Camera panel open (p95 30–47 ms); PASS-borderline with Telemetry panel (p95 18 ms) | CPU-bound Python frame loop |
-| R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s | `logs/bench/soak_*` | NOT RUN (in progress) | — |
+| R-PERF-1 | 1080p ~60 FPS, p95 ≤ 20 ms, p99 ≤ 33.3 ms (§16) | Balanced preset | PERFORMANCE.md (soak: 67.1 FPS mean, p95 22.0 ms, p99 76.5 ms) | FAIL (marginal p95; p99 includes a battery-throttling window) | CPU-bound Python frame loop |
+| R-PERF-2 | 30-minute sustained run (§16) | Benchmark mode 1800 s | first attempt ended at ~22 min with no crash record (window closed; cause unknown); second attempt completed 1,800 s, no crash, RTF 0.984 | PASS after memory fix (recording buffer grew ~80 MB → now spills to disk) | one throttling window on battery |
 | R-PERF-3 | Visual Quality 1440p30 evaluated (§16) | preset exists | — | NOT RUN | — |
 | R-ASSET-1 | Editable aircraft model, reproducible export, LOD, collision (§12) | Blender script | build_report.json: LOD0 2,464 tris, LOD1, collision glb | PASS | visual approximation; no CAD |
 | R-MAP-1 | Bennett environment labelled honestly (§13) | `worlds.bennett` | label in UI and docs | PASS | not a survey |
@@ -52,4 +54,24 @@ commands regenerate them. Dates: 2026-11-16, Samsung Galaxy Book6 Ultra (see PER
 | Scenario | Seed | Route | Max est. error | Final est. error | Landing offset | Notes |
 |---|---|---|---|---|---|---|
 | gps_denied_baseline | 1/2/3 | hover 60 s | 381 / 670 / 287 m | — | — | POS_HOLD → ALT_HOLD fallback (no horizontal observability) |
-| vo_square | 1 | 20 m square, 5 m AGL | 1.94 m | 0.23 m | 0.31 m | ODOMETRY nav source throughout |
+| vo_square (after gating changes) | 1 / 2 / 3 / 4 / 5 | 20 m square, 5 m AGL | 2.58 / 1.82 / 2.37 / 2.20 / 1.97 m | 0.65 / 0.32 / 0.84 / 0.73 / 0.36 m | 0.67 / 0.29 / 0.86 / 0.65 / 0.42 m | ODOMETRY nav source throughout; ≈ 3 % of 80 m route at worst |
+| vo_tracking_loss | 2 | hover, 4 s blackout | 1.23 m | 1.15 m | 2.33 m | fallback + recovery as designed |
+| vo_indoor | 3 | 6 m box, 2.5 m AGL | 0.68 m | 0.22 m | 0.22 m | — |
+| vo_low_light | 1 | (square requested) | 6.7 m | 6.7 m | 7.2 m | VO refused all frames; mission landed at 9 s |
+
+## Findings raised by the simulator
+
+- **F-1 (navigation safety, open):** in an underexposed, noise-dominated nav image the downward VO tracked
+  noise and reported near-zero velocity with medium "quality" while the aircraft actually accelerated to 9 m/s.
+  The FC's odometry input could not detect it because its own velocity estimate agreed with the wrong VO.
+  First observed run diverged to a 2.8 km estimate error and a 60 m runaway climb before the gates existed.
+  Mitigations now: firmware velocity-innovation gate, companion quality gate, companion exposure gate
+  (thresholds from measured image statistics), mission-level land after 3 s without a position source.
+  Recommended fix (not implemented; owner decision): a VO/inertial consistency check in the estimator
+  (e.g. EKF with accelerometer-predicted velocity and χ² gating) and modelled auto-exposure.
+- **F-2 (firmware robustness, open):** `fc.c` initialises attitude from a single accelerometer sample. If the
+  board powers up while the airframe is moving or in free fall, the initial attitude is arbitrary and Mahony
+  convergence takes seconds (observed: 15° roll error after 1.5 s). Recommend averaging over a still period.
+- **F-3 (G474 design gap):** the documented airborne response to H7 loss is an unspecified "G474-owned failsafe";
+  the model uses PROVISIONAL motors-off. The real choice (motors off + chute, hold, or land) needs owner design.
+- **F-4 (camera mount):** with the provisional FPV position the front prop discs enter the upper image corners.

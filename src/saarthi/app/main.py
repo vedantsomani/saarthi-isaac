@@ -777,6 +777,13 @@ class MainWindow(QtWidgets.QMainWindow):
             self.bench.record(dt, render_wall)
 
     def closeEvent(self, e) -> None:
+        if self.bench is not None:   # closed before the benchmark finished: record it as such
+            el = time.perf_counter() - self.bench.t0
+            out = ROOT / "logs" / "bench" / f"aborted_{self.bench.tag}.json"
+            out.write_text(json.dumps({"closed_before_completion": True, "elapsed_s": round(el, 1),
+                                       "spontaneous": e.spontaneous(), "trend": self.bench.gpu_mib}, indent=1),
+                           encoding="utf-8")
+            print(f"BENCH_ABORTED window closed at {el:.1f} s (spontaneous={e.spontaneous()})", flush=True)
         self.settings.setValue("geometry", self.saveGeometry())
         if hasattr(self, "view_combo"):
             self.settings.setValue("view", self.view_combo.currentText())
@@ -800,9 +807,9 @@ class Benchmark:
         win.tabs.setCurrentWidget(win.camera_panel)
         win.host.recording = True
         self.armed_at = None
-        import subprocess
-        self._smi = subprocess
         self.gpu_mib = []
+        self.tag = time.strftime("%Y%m%d_%H%M%S")
+        win.setWindowTitle(f"Saarthi Flight Simulator — BENCHMARK RUNNING ({int(seconds)} s), please leave open")
 
     def drive(self, dt: float) -> None:
         h = self.win.host
@@ -830,8 +837,14 @@ class Benchmark:
                 # Memory trend (GPU is logged by an independent nvidia-smi process, not from this loop).
                 rss, _ = process_rss_mib()
                 h = self.win.host
+                recent = sorted(self.samples[-1800:])
                 self.gpu_mib.append({"t_wall_s": round(el, 1), "rss_mib": rss, "sim_t": round(h.sim.t, 1),
-                                     "rtf": round(h.real_time_factor, 3)})
+                                     "rtf": round(h.real_time_factor, 3), "overloads": h.overload_frames,
+                                     "frame_ms_p95_recent": round(recent[int(0.95 * (len(recent) - 1))], 2) if recent else None,
+                                     "mode": h.sim.actuator.mode_name if h.sim.actuator else None})
+                # Progress survives an abnormal exit.
+                prog = ROOT / "logs" / "bench" / f"progress_{self.tag}.json"
+                prog.write_text(json.dumps({"elapsed_s": round(el, 1), "trend": self.gpu_mib}, indent=1), encoding="utf-8")
         if el > self.seconds + self.warmup_s:
             self.finish()
 
