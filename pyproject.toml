@@ -30,5 +30,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-markers = ["isaacsim: requires the local Isaac Sim GPU runtime"]
+markers = ["isaacsim: requires the local Isaac Sim GPU runtime",
+           "gpu: needs an OpenGL context (simulator camera rendering)"]
 

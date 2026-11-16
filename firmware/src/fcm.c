@@ -246,6 +246,17 @@ static void fuse_imu(fcm_t *m, uint64_t now, fcw_sensor_t *out)
         used[u++] = cand[c];
     }
     m->imu_used_mask = 0;
+    if (u == 0 && n > 0) {
+        /* Every fresh, in-range, non-frozen instance is latched INCONSISTENT. With fewer than three
+         * candidates the vote cannot run, so the latch could never clear (observed in the GUI smoke
+         * run with IMU0 frozen + IMU2 biased + strong common vibration). Degrade instead of losing
+         * all inertial data: use the primary if it is a candidate, else the first candidate. */
+        int pick = cand[0];
+        for (int c = 0; c < n; ++c)
+            if (cand[c] == m->primary_imu) pick = cand[c];
+        used[u++] = pick;
+        m->events |= FCM_EV_IMU_NO_MAJORITY;
+    }
     if (u == 0) {
         m->events |= FCM_EV_IMU_NONE;
         return; /* IMU_VALID stays clear: the estimator holds */

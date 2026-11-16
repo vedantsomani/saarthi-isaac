@@ -99,6 +99,23 @@ static void test_two_disagree(void)
     CHECK(fabsf(out.gyro[0] - 0.01f) < 0.01f, "primary IMU (0) kept without majority");
 }
 
+/* Regression (GUI smoke 2026-11-16): two faulted IMUs plus disagreement between the remaining two
+ * latched every instance; the front end must still deliver one IMU. */
+static void test_never_zero_imus_while_candidates_exist(void)
+{
+    fcm_t m; fcm_init(&m);
+    fcw_sensor_t out;
+    float bias[4] = {0, 0, 0, 0};
+    for (uint64_t t = 1000; t <= 50000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    bias[1] = 0.6f; bias[3] = -0.6f;   /* IMU1 and IMU3 disagree with each other and with the median */
+    for (uint64_t t = 51000; t <= 150000; t += 1000) { push_imus(&m, t, bias, 0xF); fcm_fuse(&m, t, &out); }
+    /* now IMU0 and IMU2 drop out (stale) */
+    for (uint64_t t = 151000; t <= 250000; t += 1000) { push_imus(&m, t, bias, 0xA); fcm_fuse(&m, t, &out); }
+    CHECK(out.flags & FCW_SENSOR_IMU_VALID, "an IMU is still delivered with two candidates left");
+    CHECK(m.imu_used_mask != 0, "used mask not empty");
+    CHECK(m.events & FCM_EV_IMU_NO_MAJORITY, "degraded operation flagged");
+}
+
 static void test_baro(void)
 {
     fcm_t m; fcm_init(&m);
@@ -237,6 +254,7 @@ int main(void)
     test_imu_voting();
     test_imu_faults();
     test_two_disagree();
+    test_never_zero_imus_while_candidates_exist();
     test_baro();
     test_mag();
     test_wire_roundtrip();
