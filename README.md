@@ -1,6 +1,31 @@
 PRAHARI — shielded belief-space navigation for GPS-denied autonomous flight.
 ============================================================================
 
+The desktop Unreal version now includes a Chaos physics backend and campus,
+industrial and coastal scene options. Start it with `scripts\saarthi_unreal.bat`
+(reference physics with Unreal graphics; `--physics chaos` is experimental);
+see [Unreal setup and current validation boundaries](docs/sim/UNREAL_CHAOS.md).
+The deterministic Isaac professor demo remains a separate launcher.
+
+The desktop simulator also has a **realistic physics** profile (`--fidelity realistic`, or the
+Quick Start *Physics fidelity* box). It adds rotor inflow and translational lift, rotor drag with
+blade flapping, vortex ring state, Dryden turbulence, battery heating and sensor warm-up. The
+validated `baseline` stays the default. Run `scripts\fidelity_compare.bat` to see both profiles on
+one mission; see [physics fidelity](docs/sim/FIDELITY.md). The research write-up has three parts:
+
+* validation of the force models against real quadrotor flight data (NeuroBEM, RSS 2021);
+* a matched 20-seed closed-loop study with confidence intervals;
+* a global sensitivity analysis of the provisional airframe parameters.
+
+It is in [docs/sim/RESEARCH.md](docs/sim/RESEARCH.md).
+
+For the original offline world and native GPS-region editing, run
+`scripts\unreal_world.bat`. This opens Unreal Editor with the foothill town,
+shared terrain collision, and the **Saarthi World** menu. It does not start a flight.
+See [original Unreal world](docs/sim/ORIGINAL_WORLD.md) for controls and build commands.
+The optional streamed globe remains separate; see
+[Earth and GPS-denial experiments](docs/sim/EARTH_GNSS.md) for its limitations.
+
 ## Open source
 
 Licensed under [Apache-2.0](LICENSE). The autonomy, shield, estimator, planner,

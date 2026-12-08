@@ -73,3 +73,5 @@ unreal/SaarthiUE/DerivedDataCache/
 unreal/SaarthiUE/Content/*
 !unreal/SaarthiUE/Content/Python/
 unreal/SaarthiUE/Content/Python/__pycache__/
+unreal/SaarthiUE/Plugins/CesiumForUnreal/
+unreal/SaarthiUE/cesium-request-cache.sqlite*

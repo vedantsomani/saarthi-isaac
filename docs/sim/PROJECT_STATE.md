@@ -50,6 +50,27 @@ UBT needs the .NET Framework SDK, not installed). Levels generated from the phys
 `scripts/ue_build.py`; run with `scripts\saarthi_unreal.bat`. Site-climate presets (Greater Noida) and wind
 shear added to the core (opt-in; legacy presets unchanged). Details and measurements: UNREAL_VIEW.md.
 
+## Physics fidelity profiles (added 2026-11-26)
+`SimConfig.fidelity`: `baseline` (validated plant, default, bit-identical to before; trace fingerprints
+checked) or `realistic`. Realistic adds momentum/blade-element rotor inflow, rotor H-force with
+flapping moment, empirical vortex ring state, MIL-F-8785C Dryden turbulence, lumped battery thermal
+and sensor warm-up, all with PROVISIONAL coefficients. Selectable in scenario YAML, `sim_run.py`,
+the GUI Quick Start, and `saarthi_unreal`. New GPU-free scenarios: `realistic_route` (GNSS-aided)
+and `vrs_throttle_chop`. Comparison: `scripts\fidelity_compare.bat`. Tests:
+`tests/simcore/test_fidelity.py`. Details and measured effects: FIDELITY.md.
+
+## Research evaluation (added 2026-11-26)
+Code: `src/saarthi/research/` (paired statistics, Morris, force-model identification, campaign runner);
+scripts: `validate_neurobem.py`, `fidelity_study.py`, `sensitivity_study.py`. Results and the
+reproduction steps are in RESEARCH.md. Headline results:
+
+* On NeuroBEM held-out flights, the realistic force structure cuts total force RMSE by
+  0.24 N [0.08, 0.46] vs baseline.
+* The realistic route uses 8.5 % less energy [7.9, 9.1] % (20 paired seeds).
+* Energy uncertainty is dominated by mass, figure of merit and motor efficiency (Morris, 240 runs).
+
+The NeuroBEM data is downloaded into the ignored `external/datasets/neurobem/` and is not redistributed.
+
 ## Next runnable actions
 1. Unreal: 30-minute soak; hand test of keyboard/gamepad in the Unreal window; real tree assets (needs licensed
    assets or a modelling pass); fix the foliage wind-sway material; optional C++ module after installing the

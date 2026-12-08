@@ -48,6 +48,36 @@ class WorldView:
         mb.quad((-e, -e, 0), (e, -e, 0), (e, e, 0), (-e, e, 0), (0, 0, 1),
                 [(-e / tile, -e / tile), (e / tile, -e / tile), (e / tile, e / tile), (-e / tile, e / tile)])
         self._textured(mb, kind)
+        if self.world.terrain is not None:
+            terrain = MeshBuilder("terrain")
+            field = self.world.terrain
+            normals = field.vertex_normals()
+            for j in range(len(field.heights)-1):
+                for i in range(len(field.heights[0])-1):
+                    a,b,c,d = normals[j][i],normals[j][i+1],normals[j+1][i+1],normals[j+1][i]
+                    for tri,ns in zip(field.cell_triangles(i,j),((a,b,c),(a,c,d))):
+                        if max(p[2] for p in tri)>0:
+                            indices = [terrain.vertex(p,n,(p[0]/tile,p[1]/tile)) for p,n in zip(tri,ns)]
+                            terrain.tris.addVertices(*indices)
+            self._textured(terrain, self.world.terrain.material)
+        if self.world.name == "foothills":
+            from saarthi.ue.export import _flat_surfaces
+            from saarthi.sim.bennett_replica import triangulate
+            for i,s in enumerate(_flat_surfaces(self.world)):
+                surface = MeshBuilder(f"village_surface_{i}")
+                points = [(p[1]/100,p[0]/100) for p in s["points"]]
+                z = s["z_cm"]/100
+                if s["type"] == "polyline":
+                    for (ax,ay),(bx,by) in zip(points,points[1:]):
+                        length = math.hypot(bx-ax,by-ay)
+                        nx,ny = -(by-ay)/length*s["width_cm"]/200,(bx-ax)/length*s["width_cm"]/200
+                        surface.quad((ax-nx,ay-ny,z),(bx-nx,by-ny,z),(bx+nx,by+ny,z),(ax+nx,ay+ny,z),
+                                     (0,0,1),[(0,0),(length/6,0),(length/6,s["width_cm"]/600),(0,s["width_cm"]/600)])
+                else:
+                    for indices in triangulate(points):
+                        tri = [(points[k][0],points[k][1],z) for k in indices]
+                        surface.triangle(*tri,(0,0,1),[(p[0]/6,p[1]/6) for p in tri])
+                self._textured(surface,s["kind"])
         if self.world.name == "bennett":
             self._bennett_surfaces()
         if self.world.name in ("test_range", "indoor"):

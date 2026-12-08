@@ -49,6 +49,7 @@ enum fcm_health {
 #define FCM_EV_MAG_REJECTED 0x0100u
 #define FCM_EV_ODOM_RESET 0x1000u
 #define FCM_EV_ODOM_REJECTED 0x2000u /* odometry velocity failed the innovation gate */
+#define FCM_EV_GNSS_UNTRUSTED 0x4000u /* GNSS failed trust, freshness, ordering or numeric validation */
 
 typedef struct {
     uint64_t time_us;
@@ -101,6 +102,22 @@ typedef struct {
 #define FCW_IMU_SAMPLE_SIZE 40u
 #define FCW_BARO_SAMPLE_SIZE 20u
 #define FCW_MAG_SAMPLE_SIZE 24u
+/* GNSS fix with an integrity verdict (NEW 2026-11-16). The fix is fused by fc.c's existing GPS path
+ * only when FCW_GNSS_TRUSTED is set; an untrusted fix is counted and reported, never fused. The
+ * verdict comes from the GNSS integrity monitor upstream of this frame (receiver observables
+ * cross-checked against inertial/visual/baro data). */
+#define FCW_GNSS_TRUSTED 0x01u
+typedef struct {
+    uint64_t time_us;
+    int32_t lat_e7, lon_e7; /* degrees * 1e7 */
+    float alt_m;            /* AMSL, m */
+    float vel_ned[3];       /* m/s */
+    uint8_t fix;            /* 0 none, 2 2-D, 3 3-D */
+    uint8_t flags;          /* FCW_GNSS_TRUSTED */
+} fcw_gnss_fix_t;
+#define FCW_GNSS_FIX_SIZE 36u
+int fcw_gnss_fix_unpack(const uint8_t *p, size_t n, fcw_gnss_fix_t *v);
+
 #define FCW_ODOMETRY_SIZE 44u
 #define FCW_TICK_SIZE 8u
 #define FCW_HEALTH_SIZE 24u

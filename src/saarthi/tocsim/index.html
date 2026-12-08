@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saarthi · DFA/NFA String Processing Visualizer for Drone</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2433;--muted:#5b6476;--line:#d9dee7;--accent:#2457d6;--accent-soft:#e3ebff;
+--ok:#16794a;--ok-soft:#dcf3e6;--bad:#b42318;--bad-soft:#fde4e1;--hi:#f59f00;--hi-soft:#fff1d6;--node:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11141a;--panel:#191d25;--ink:#e6e9ef;--muted:#9aa3b5;
+--line:#2c3340;--accent:#7aa2ff;--accent-soft:#1f2b4a;--ok:#5fd394;--ok-soft:#173326;--bad:#ff8a7a;--bad-soft:#3a1d1a;--hi:#ffc14d;--hi-soft:#3a2e14;--node:#222834}}
+:root[data-theme="dark"]{--bg:#11141a;--panel:#191d25;--ink:#e6e9ef;--muted:#9aa3b5;--line:#2c3340;--accent:#7aa2ff;--accent-soft:#1f2b4a;
+--ok:#5fd394;--ok-soft:#173326;--bad:#ff8a7a;--bad-soft:#3a1d1a;--hi:#ffc14d;--hi-soft:#3a2e14;--node:#222834}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline}
+header h1{font-size:19px;margin:0}header span{color:var(--muted);font-size:13px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+nav button{border:1px solid var(--line);background:transparent;color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px}
+nav button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+main{padding:16px 20px;max-width:1500px;margin:0 auto}
+.tab{display:none}.tab.on{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px}
+@media (max-width:900px){.tab.on{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.card h2{font-size:16px;margin:0 0 4px}.card h3{font-size:14px;margin:14px 0 6px;color:var(--muted);font-weight:600}
+p.hint{color:var(--muted);font-size:13px;margin:4px 0 10px}
+textarea,input[type=text],select{width:100%;font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea{min-height:170px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+button.b{border:1px solid var(--accent);background:var(--accent);color:#fff;padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px}
+button.g{border:1px solid var(--line);background:transparent;color:var(--ink);padding:5px 10px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+.err{background:var(--bad-soft);color:var(--bad);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px;white-space:pre-wrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.badge.ok{background:var(--ok-soft)}.badge.bad{background:var(--bad-soft)}
+.diagram{width:100%;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-top:8px}
+.diagram svg{display:block}
+.stepbar{display:flex;align-items:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+.stepbar input[type=range]{flex:1;min-width:120px}
+.note{font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--hi-soft);border-radius:8px;padding:8px 10px;white-space:pre-wrap;min-height:2.6em}
+table{border-collapse:collapse;font:13px ui-monospace,Consolas,monospace;margin-top:6px;width:100%}
+th,td{border:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}tr.cur td{background:var(--hi-soft)}
+.tablewrap{overflow:auto;max-height:340px}
+.tape{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}.tape span{border:1px solid var(--line);padding:3px 8px;border-radius:6px;font:13px ui-monospace,Consolas,monospace}
+.tape span.done{opacity:.5}.tape span.cur{background:var(--hi);color:#000;border-color:var(--hi)}
+.verdict{font-size:18px;font-weight:700;margin:6px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:1100px){.two{grid-template-columns:1fr}}
+code{font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<header><h1>Saarthi · DFA/NFA String Processing Visualizer for Drone</h1><span>CSET302 · Thompson · Subset construction · Minimization · String processing · Closure operations</span></header>
+<nav id="nav">
+ <button data-t="t1" class="on">1 · RE → ε-NFA (Thompson)</button>
+ <button data-t="t2">2 · ε-NFA → DFA (subset)</button>
+ <button data-t="t3">3 · DFA minimization</button>
+ <button data-t="t4">4 · String processing</button>
+ <button data-t="t5">5 · Closure operations</button>
+ <button data-t="t6">Help &amp; input format</button>
+</nav>
+<main>
+
+<!-- ============ 1 Thompson ============ -->
+<section class="tab on" id="t1">
+ <div class="card">
+  <h2>Regular expression → ε-NFA</h2>
+  <p class="hint">Operators: <code>|</code> union, juxtaposition = concatenation, <code>*</code> star, <code>+</code> one-or-more, <code>?</code> optional, <code>( )</code>. Symbols: letters/digits. <code>ε</code> or <code>#</code> = empty string.</p>
+  <input type="text" id="re" value="(a|b)*abb">
+  <div class="row"><button class="b" onclick="runThompson()">Build ε-NFA</button></div>
+  <div class="row" id="reEx"></div>
+  <div id="reErr"></div>
+  <h3>Construction steps</h3>
+  <div class="tablewrap"><table id="reSteps"></table></div>
+  <div class="row"><button class="g" id="reSend" disabled onclick="sendTo('nfaText',R.t1.automaton.text,'t2')">Use this ε-NFA in tab 2 →</button>
+  <button class="g" id="reSend4" disabled onclick="sendTo('simText',R.t1.automaton.text,'t4','NFA')">Test strings on it (tab 4) →</button></div>
+ </div>
+ <div class="card">
+  <h2 id="reTitle">ε-NFA</h2>
+  <div class="stepbar"><button class="g" onclick="stepT('t1',-1)">◀ Prev</button><input type="range" id="t1r" min="0" value="0" oninput="showT1(+this.value)"><button class="g" onclick="stepT('t1',1)">Next ▶</button><span id="t1c"></span></div>
+  <div class="note" id="t1n">Enter a regular expression and press Build.</div>
+  <div class="diagram" id="t1d"></div>
+ </div>
+</section>
+
+<!-- ============ 2 Subset ============ -->
+<section class="tab" id="t2">
+ <div class="card">
+  <h2>ε-NFA / NFA → DFA</h2>
+  <p class="hint">One transition per line: <code>from symbol to</code>. Use <code>eps</code> for ε-moves. Several lines with the same state and symbol = nondeterminism.</p>
+  <textarea id="nfaText"></textarea>
+  <div class="row"><button class="b" onclick="runSubset()">Convert</button></div>
+  <div class="row" id="nfaEx"></div>
+  <div id="nfaErr"></div>
+  <div id="nfaVer"></div>
+  <div class="row"><button class="g" id="nfaSend3" disabled onclick="sendTo('minText',R.t2.automaton.text,'t3')">Minimize this DFA (tab 3) →</button>
+  <button class="g" id="nfaSend4" disabled onclick="sendTo('simText',R.t2.automaton.text,'t4','DFA')">Test strings (tab 4) →</button></div>
+ </div>
+ <div class="card">
+  <h2>Subset construction</h2>
+  <div class="stepbar"><button class="g" onclick="stepT('t2',-1)">◀ Prev</button><input type="range" id="t2r" min="0" value="0" oninput="showT2(+this.value)"><button class="g" onclick="stepT('t2',1)">Next ▶</button><span id="t2c"></span></div>
+  <div class="note" id="t2n">Enter an NFA and press Convert.</div>
+  <div class="two"><div><h3>Input NFA (highlight = current subset)</h3><div class="diagram" id="t2a"></div></div>
+  <div><h3>DFA being built</h3><div class="diagram" id="t2d"></div></div></div>
+  <h3>Transition table of the DFA</h3>
+  <div class="tablewrap"><table id="t2t"></table></div>
+ </div>
+</section>
+
+<!-- ============ 3 Minimization ============ -->
+<section class="tab" id="t3">
+ <div class="card">
+  <h2>DFA minimization</h2>
+  <p class="hint">Removes unreachable states, adds an explicit <code>TRAP</code> state if the DFA is partial, then refines the partition {F, Q−F} until stable (Myhill–Nerode classes).</p>
+  <textarea id="minText"></textarea>
+  <div class="row"><button class="b" onclick="runMin()">Minimize</button></div>
+  <div class="row" id="minEx"></div>
+  <div id="minErr"></div>
+  <div id="minVer"></div>
+  <div class="row"><button class="g" id="minSend" disabled onclick="sendTo('simText',R.t3.automaton.text,'t4','DFA')">Test strings on the minimal DFA (tab 4) →</button></div>
+ </div>
+ <div class="card">
+  <h2>Partition refinement</h2>
+  <div class="stepbar"><button class="g" onclick="stepT('t3',-1)">◀ Prev</button><input type="range" id="t3r" min="0" value="0" oninput="showT3(+this.value)"><button class="g" onclick="stepT('t3',1)">Next ▶</button><span id="t3c"></span></div>
+  <div class="note" id="t3n">Enter a DFA and press Minimize.</div>
+  <div class="two"><div><h3>Input DFA (colour = block)</h3><div class="diagram" id="t3a"></div></div>
+  <div><h3>Minimal DFA</h3><div class="diagram" id="t3d"></div></div></div>
+  <h3>Partitions</h3><div class="tablewrap"><table id="t3t"></table></div>
+ </div>
+</section>
+
+<!-- ============ 4 Simulation ============ -->
+<section class="tab" id="t4">
+ <div class="card">
+  <h2>String processing (DFA / NFA)</h2>
+  <div class="row"><label><input type="radio" name="kind" value="DFA" checked> DFA</label><label><input type="radio" name="kind" value="NFA"> NFA / ε-NFA</label></div>
+  <textarea id="simText"></textarea>
+  <h3>Input strings (one per line; empty line or ε = empty string)</h3>
+  <textarea id="simWords" style="min-height:90px"></textarea>
+  <div class="row"><button class="b" onclick="runSim()">Run</button></div>
+  <div class="row" id="simEx"></div>
+  <div id="simErr"></div>
+  <h3>Results (click a row to replay it)</h3>
+  <div class="tablewrap"><table id="simRes"></table></div>
+ </div>
+ <div class="card">
+  <h2 id="simTitle">Computation</h2>
+  <div class="stepbar"><button class="g" onclick="stepT('t4',-1)">◀ Prev</button><input type="range" id="t4r" min="0" value="0" oninput="showT4(+this.value)"><button class="g" onclick="stepT('t4',1)">Next ▶</button><button class="g" onclick="playT4()">▶ Play</button><span id="t4c"></span></div>
+  <div class="tape" id="tape"></div>
+  <div class="note" id="t4n">Run some strings, then pick one.</div>
+  <div class="verdict" id="t4v"></div>
+  <div class="diagram" id="t4d"></div>
+ </div>
+</section>
+
+<!-- ============ 5 Closure ============ -->
+<section class="tab" id="t5">
+ <div class="card">
+  <h2>Closure operations on regular languages</h2>
+  <select id="op"><option>union</option><option>intersection</option><option>difference</option><option>complement</option></select>
+  <h3>DFA A</h3><textarea id="aText" style="min-height:130px"></textarea>
+  <h3>DFA B (not used for complement)</h3><textarea id="bText" style="min-height:130px"></textarea>
+  <div class="row"><button class="b" onclick="runClosure()">Construct</button></div>
+  <div class="row" id="cloEx"></div>
+  <div id="cloErr"></div><div id="cloVer"></div>
+  <h3>Test strings on the result</h3>
+  <input type="text" id="cloWords" value="ab, aab, abb, ε, bb">
+  <div class="row"><button class="g" onclick="testClosure()">Test</button><button class="g" id="cloSend" disabled onclick="sendTo('simText',R.t5.automaton.text,'t4','DFA')">Open result in tab 4 →</button><button class="g" id="cloSend3" disabled onclick="sendTo('minText',R.t5.automaton.text,'t3')">Minimize result (tab 3) →</button></div>
+  <div class="tablewrap"><table id="cloTest"></table></div>
+ </div>
+ <div class="card">
+  <h2 id="cloTitle">Product construction</h2>
+  <div class="note" id="t5n">Choose an operation and press Construct.</div>
+  <div class="two"><div><h3>A</h3><div class="diagram" id="t5a"></div></div><div><h3>B</h3><div class="diagram" id="t5b"></div></div></div>
+  <h3>Result</h3><div class="diagram" id="t5d"></div>
+  <h3>Product transition table</h3><div class="tablewrap"><table id="t5t"></table></div>
+ </div>
+</section>
+
+<!-- ============ Help ============ -->
+<section class="tab" id="t6">
+ <div class="card" style="grid-column:1/-1">
+  <h2>Input format and rules</h2>
+<pre style="white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace">states: q0 q1 q2      # all state names (no spaces inside a name)
+alphabet: a b        # input symbols; 'eps', 'epsilon', 'ε' are reserved for ε
+start: q0            # exactly one start state
+accept: q2           # zero or more accepting states
+q0 a q1              # transitions: from symbol to   ('#' starts a comment)
+q1 eps q2            # ε-move (NFA only)</pre>
+  <h3>Documented semantics</h3>
+  <ul>
+   <li><b>Partial DFA:</b> if δ(q, a) is undefined during a run, the machine halts and the string is <b>rejected</b>. No hidden trap state is assumed.</li>
+   <li><b>Minimization and closure operations</b> need a total DFA, so they add an explicit, visible <code>TRAP</code> state and say so in the steps.</li>
+   <li><b>Subset construction</b> keeps the empty set as an explicit DFA state <code>∅</code> when reached, so the result is total.</li>
+   <li><b>Strings:</b> with no spaces, each character is one symbol (<code>abba</code>); with spaces, symbols are space-separated (<code>start system_ready</code>). An empty line or <code>ε</code> is the empty string.</li>
+   <li><b>Validation errors</b> (unknown symbol or state, ε in a DFA, two targets for one DFA transition, unbalanced parentheses, missing operand) are reported and nothing is computed.</li>
+   <li><b>Cross-check:</b> every result is re-verified by the separate, unit-tested <code>saarthi.automata</code> engine (language equivalence or membership), shown as a green or red badge.</li>
+  </ul>
+  <h3>Real system: the drone mission DFA</h3>
+  <p>The Saarthi drone's mission controller is the DFA M = (Q, Σ, δ, IDLE, {COMPLETE}) with 10 states and 11 events. Load it in tab 4 with the <b>Drone mission FSM</b> example. In the Unreal view, the same machine runs live and its state, the input word and the ε-NFA verdict are shown on the HUD.</p>
+ </div>
+</section>
+</main>
+
+<script>
+const R = {t1:null,t2:null,t3:null,t4:null,t5:null}; const POS = {t1:0,t2:0,t3:0,t4:0};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(op, body){ const r = await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
+function err(id, msg){ $(id).innerHTML = msg ? '<div class="err">⚠ '+esc(msg)+'</div>' : ''; }
+function ver(id, v){ if(!v){$(id).innerHTML='';return;} $(id).innerHTML = v.ok===true ? '<span class="badge ok">✔ cross-checked: '+esc(v.by)+'</span>' : v.ok===false ? '<span class="badge bad">✘ cross-check FAILED</span>' : '<span class="badge bad">cross-check unavailable: '+esc(v.error||'')+'</span>'; }
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => show(b.dataset.t));
+function show(t){ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id===t)); }
+function sendTo(field, text, tab, kind){ $(field).value = text; if(kind){ document.querySelector(`input[name=kind][value=${kind}]`).checked = true; } show(tab); }
+
+/* ---------------- diagram ---------------- */
+const BLOCK = ['#4c8dff','#f08c00','#2fb344','#d6336c','#7950f2','#15aabf','#e8590c','#82c91e','#be4bdb','#868e96'];
+function layout(aut){
+  const out = {}; aut.edges.forEach(([s,,t]) => (out[s] = out[s] || []).push(t));
+  const depth = {[aut.start]:0}, order = [aut.start], q = [aut.start];
+  while(q.length){ const s = q.shift(); (out[s]||[]).forEach(t => { if(!(t in depth)){ depth[t] = depth[s]+1; order.push(t); q.push(t);} }); }
+  const maxd = Math.max(0, ...Object.values(depth));
+  aut.states.forEach(s => { if(!(s in depth)){ depth[s] = maxd+1; order.push(s);} });
+  const cols = {}; order.forEach(s => (cols[depth[s]] = cols[depth[s]] || []).push(s));
+  const r = s => Math.max(20, Math.min(46, 6 + s.length*3.3));
+  const colW = {}; Object.entries(cols).forEach(([d,ss]) => colW[d] = Math.max(...ss.map(r))*2 + (aut.states.some(q => q.length > 8) ? 120 : 70));
+  const pos = {}; let x = 60, H = 0;
+  Object.keys(cols).map(Number).sort((a,b)=>a-b).forEach(d => {
+    const ss = cols[d]; let y = 60;
+    ss.forEach(s => { const rr = r(s); pos[s] = {x: x + colW[d]/2 - 35, y: y + rr, r: rr}; y += rr*2 + 55; });
+    H = Math.max(H, y); x += colW[d];
+  });
+  return {pos, W: x + 20, H: H + 10};
+}
+function drawAut(el, aut, o = {}){
+  if(!aut){ el.innerHTML=''; return; }
+  const {pos, W, H} = layout(aut); const states = new Set(o.states || aut.states);
+  const active = new Set(o.active || []), hiEdges = new Set((o.hiEdges||[]).map(e=>e.join('\u0001')));
+  const shownEdges = o.edges || aut.edges; const groups = {};
+  shownEdges.forEach(([s,a,t]) => { if(!pos[s]||!pos[t]) return; const k = s+'\u0001'+t; (groups[k] = groups[k] || {s,t,labels:[],hi:false}).labels.push(a); if(hiEdges.has([s,a,t].join('\u0001'))) groups[k].hi = true; });
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="ui-monospace,Consolas,monospace" font-size="12">`;
+  svg += `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--muted)"/></marker><marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--hi)"/></marker></defs>`;
+  Object.values(groups).forEach(g => {
+    const A = pos[g.s], B = pos[g.t], lab = esc(g.labels.join(', ')), col = g.hi ? 'var(--hi)' : 'var(--muted)', mk = g.hi ? 'arh' : 'ar', sw = g.hi ? 3 : 1.3;
+    if(g.s === g.t){
+      const x = A.x, y = A.y - A.r;
+      svg += `<path d="M${x-10},${y+3} C${x-30},${y-42} ${x+30},${y-42} ${x+10},${y+3}" fill="none" stroke="${col}" stroke-width="${sw}" marker-end="url(#${mk})"/>`;
+      svg += `<text x="${x}" y="${y-34}" text-anchor="middle" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${lab}</text>`; return;
+    }
+    const dx = B.x-A.x, dy = B.y-A.y, L = Math.hypot(dx,dy)||1, nx = -dy/L, ny = dx/L;
+    const back = groups[g.t+'\u0001'+g.s]; const far = Math.abs(dx) > 260 || (Math.abs(dx) < 5);
+    const bend = back ? 28 : far ? 40 : 0;
+    const sx = A.x + dx/L*A.r, sy = A.y + dy/L*A.r, ex = B.x - dx/L*B.r, ey = B.y - dy/L*B.r;
+    const cx = (sx+ex)/2 + nx*bend*2, cy = (sy+ey)/2 + ny*bend*2;
+    svg += `<path d="M${sx},${sy} Q${cx},${cy} ${ex},${ey}" fill="none" stroke="${col}" stroke-width="${sw}" marker-end="url(#${mk})"/>`;
+    const mx = (sx+2*cx+ex)/4, my = (sy+2*cy+ey)/4;
+    svg += `<text x="${mx}" y="${my-4}" text-anchor="middle" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">${lab}</text>`;
+  });
+  const S = pos[aut.start]; if(S && states.has(aut.start)) svg += `<path d="M${S.x-S.r-34},${S.y} L${S.x-S.r-2},${S.y}" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#ar)"/>`;
+  const acc = new Set(aut.accept);
+  aut.states.forEach(s => {
+    if(!states.has(s)) return; const p = pos[s];
+    const fill = o.blockOf && o.blockOf[s] !== undefined ? BLOCK[o.blockOf[s] % BLOCK.length] : active.has(s) ? 'var(--hi)' : 'var(--node)';
+    const stroke = active.has(s) ? 'var(--hi)' : 'var(--ink)';
+    svg += `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${fill}" stroke="${stroke}" stroke-width="${active.has(s)?3:1.4}"/>`;
+    if(acc.has(s)) svg += `<circle cx="${p.x}" cy="${p.y}" r="${p.r-4}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    const tc = (o.blockOf && o.blockOf[s] !== undefined) || active.has(s) ? '#000' : 'var(--ink)';
+    const fs = s.length * 6.6 > p.r * 2 - 6 ? Math.max(7, (p.r * 2 - 6) / s.length * 1.65) : 12;
+    svg += `<text x="${p.x}" y="${p.y+4}" text-anchor="middle" font-size="${fs.toFixed(1)}" fill="${tc}">${esc(s)}</text>`;
+  });
+  el.innerHTML = svg + '</svg>';
+}
+function stepT(t, d){ const r = $(t+'r'); const v = Math.max(0, Math.min(+r.max, +r.value + d)); r.value = v; ({t1:showT1,t2:showT2,t3:showT3,t4:showT4})[t](v); }
+function setRange(t, n){ const r = $(t+'r'); r.max = Math.max(0, n-1); r.value = 0; }
+
+/* ---------------- tab 1 ---------------- */
+async function runThompson(){
+  const res = await api('thompson', {regex: $('re').value}); err('reErr', res.error);
+  if(res.error){ R.t1 = null; drawAut($('t1d'), null); $('reSteps').innerHTML=''; $('reSend').disabled = $('reSend4').disabled = true; return; }
+  R.t1 = res; $('reSend').disabled = $('reSend4').disabled = false;
+  const a = res.automaton; $('reTitle').textContent = `ε-NFA: ${a.states.length} states, ${a.edges.length} edges, start ${a.start}, accept ${a.accept[0]}`;
+  $('reSteps').innerHTML = '<tr><th>#</th><th>rule</th><th>sub-expression</th><th>new fragment</th></tr>' + res.steps.map((s,i) => `<tr id="re${i}"><td>${i+1}</td><td>${esc(s.rule)}</td><td>${esc(s.text)}</td><td>${esc(s.start)} → ${esc(s.end)}</td></tr>`).join('');
+  setRange('t1', res.steps.length); showT1(res.steps.length-1); $('t1r').value = res.steps.length-1;
+}
+function showT1(i){
+  const res = R.t1; if(!res) return; const s = res.steps[i], a = res.automaton;
+  const edges = a.edges.slice(0); const seen = new Set(); const shown = [];
+  // replay edges in creation order: steps carry edges_total
+  const all = []; res.steps.forEach(st => st.new_edges.forEach(e => all.push(e)));
+  const vis = all.slice(0, s.edges_total); const states = new Set(); vis.forEach(([x,,y]) => {states.add(x); states.add(y);}); states.add(s.start); states.add(s.end);
+  const view = {...a, start: s.start, accept: [s.end]};
+  drawAut($('t1d'), view, {edges: vis, states: [...states], hiEdges: s.new_edges, active: [s.start, s.end]});
+  $('t1n').textContent = `Step ${i+1}/${res.steps.length}: ${s.rule} for "${s.text}" → fragment ${s.start} → ${s.end}` + (s.new_edges.length ? `\nnew edges: ${s.new_edges.map(e=>`${e[0]} -${e[1]}→ ${e[2]}`).join(',  ')}` : '') + (i === res.steps.length-1 ? `\nFinal ε-NFA: start ${a.start}, accept ${a.accept[0]}` : '');
+  $('t1c').textContent = `${i+1}/${res.steps.length}`;
+  document.querySelectorAll('#reSteps tr').forEach(r => r.classList.toggle('cur', r.id === 're'+i));
+}
+
+/* ---------------- tab 2 ---------------- */
+async function runSubset(){
+  const res = await api('subset', {text: $('nfaText').value}); err('nfaErr', res.error); ver('nfaVer', res.verified);
+  $('nfaSend3').disabled = $('nfaSend4').disabled = !!res.error;
+  if(res.error){ R.t2 = null; ['t2a','t2d'].forEach(x=>drawAut($(x),null)); $('t2t').innerHTML=''; return; }
+  R.t2 = res; setRange('t2', res.steps.length); showT2(0);
+}
+function showT2(i){
+  const res = R.t2; if(!res) return; const st = res.steps[i], dfa = res.automaton;
+  const done = res.steps.slice(0, i+1).filter(s => s.kind === 'move');
+  const known = new Set([dfa.start]); done.forEach(s => {known.add(s.dstate); known.add(s.target);});
+  const edges = done.map(s => [s.dstate, s.symbol, s.target]);
+  const cur = st.dstate || (st.kind === 'done' ? null : dfa.start);
+  const subset = cur ? (res.subsets[cur] || '') : '';
+  const members = subset.replace(/[{}]/g,'').split(',').filter(Boolean);
+  drawAut($('t2a'), res.input, {active: members});
+  drawAut($('t2d'), dfa, {states: [...known], edges, hiEdges: st.kind==='move' ? [[st.dstate, st.symbol, st.target]] : [], active: cur ? [cur] : []});
+  $('t2n').textContent = `Step ${i+1}/${res.steps.length}: ${st.note}`; $('t2c').textContent = `${i+1}/${res.steps.length}`;
+  const syms = res.input.alphabet;
+  $('t2t').innerHTML = '<tr><th>DFA state</th><th>NFA subset</th>' + syms.map(a=>`<th>${esc(a)}</th>`).join('') + '<th>final?</th></tr>' +
+    res.table.filter(r => known.has(r.dstate)).map(r => `<tr class="${r.dstate===cur?'cur':''}"><td>${r.dstate===dfa.start?'→ ':''}${esc(r.dstate)}</td><td>${esc(r.subset)}</td>` + syms.map(a => { const hit = done.some(s=>s.dstate===r.dstate && s.symbol===a); return `<td>${hit?esc(r.moves[a]):''}</td>`; }).join('') + `<td>${r.accepting?'yes':''}</td></tr>`).join('');
+}
+
+/* ---------------- tab 3 ---------------- */
+async function runMin(){
+  const res = await api('minimize', {text: $('minText').value}); err('minErr', res.error); ver('minVer', res.verified);
+  $('minSend').disabled = !!res.error;
+  if(res.error){ R.t3 = null; ['t3a','t3d'].forEach(x=>drawAut($(x),null)); $('t3t').innerHTML=''; return; }
+  R.t3 = res; setRange('t3', res.steps.length); showT3(0);
+  const rounds = res.steps.filter(s => s.kind === 'round');
+  $('t3t').innerHTML = '<tr><th>round</th><th>blocks</th></tr>' + rounds.map(s => `<tr id="mr${s.round}"><td>P${s.round}</td><td>${s.blocks.map(b=>'{'+esc(b.join(', '))+'}').join('  ')}</td></tr>`).join('');
+}
+function showT3(i){
+  const res = R.t3; if(!res) return; const st = res.steps[i];
+  let lastRound = null; res.steps.slice(0, i+1).forEach(s => { if(s.kind === 'round') lastRound = s; });
+  const blockOf = {}; if(lastRound) lastRound.blocks.forEach((b,k) => b.forEach(q => blockOf[q] = k));
+  const input = {...res.input}; const trap = res.steps.find(s=>s.kind==='trap');
+  let inp = res.input;
+  if(trap && i >= res.steps.indexOf(trap)){ // show the explicit trap
+    const T = Object.keys(blockOf).find(q => !res.input.states.includes(q)) || 'TRAP';
+    const edges = [...inp.edges]; const has = new Set(edges.map(e=>e[0]+'\u0001'+e[1]));
+    [...inp.states.filter(q=>!res.removed.includes(q)), T].forEach(q => inp.alphabet.forEach(a => { if(!has.has(q+'\u0001'+a)) edges.push([q,a,T]); }));
+    inp = {...inp, states: [...inp.states, T], edges};
+  }
+  drawAut($('t3a'), inp, {blockOf, states: inp.states.filter(q => !(i>0 && res.removed.includes(q)))});
+  drawAut($('t3d'), st.kind === 'done' ? res.automaton : null);
+  if(st.kind !== 'done') $('t3d').innerHTML = '<p class="hint" style="padding:10px">Shown after the last step.</p>';
+  $('t3n').textContent = `Step ${i+1}/${res.steps.length}: ${st.note}`; $('t3c').textContent = `${i+1}/${res.steps.length}`;
+  document.querySelectorAll('#t3t tr').forEach(r => r.classList.toggle('cur', lastRound && r.id === 'mr'+lastRound.round));
+}
+
+/* ---------------- tab 4 ---------------- */
+let simRun = null, timer = null;
+async function runSim(){
+  const kind = document.querySelector('input[name=kind]:checked').value;
+  const words = $('simWords').value.split('\n');
+  const res = await api('simulate', {text: $('simText').value, kind, words}); err('simErr', res.error);
+  if(res.error){ R.t4 = null; $('simRes').innerHTML=''; drawAut($('t4d'), null); return; }
+  R.t4 = res;
+  $('simRes').innerHTML = '<tr><th>string</th><th>result</th><th>reason</th><th>check</th></tr>' + res.runs.map((r,i) => r.error
+    ? `<tr><td>${esc(r.word||'ε')}</td><td class="bad">INVALID</td><td>${esc(r.error)}</td><td></td></tr>`
+    : `<tr style="cursor:pointer" onclick="pick(${i})" id="sr${i}"><td>${esc(r.word.trim()||'ε')}</td><td class="${r.accepted?'ok':'bad'}"><b>${r.accepted?'ACCEPT':'REJECT'}</b></td><td>${esc(r.reason)}</td><td>${r.verified.ok?'✔':'✘'}</td></tr>`).join('');
+  const first = res.runs.findIndex(r => !r.error); if(first >= 0) pick(first); else drawAut($('t4d'), res.input);
+}
+function pick(i){ simRun = R.t4.runs[i]; document.querySelectorAll('#simRes tr').forEach(r=>r.classList.toggle('cur', r.id==='sr'+i)); setRange('t4', simRun.steps.length); showT4(0);
+  $('simTitle').textContent = `Computation on "${simRun.word.trim() || 'ε'}"`; }
+function showT4(i){
+  if(!simRun) return; const st = simRun.steps[i], n = simRun.steps.length;
+  drawAut($('t4d'), R.t4.input, {active: st.active, hiEdges: st.edges || []});
+  $('tape').innerHTML = simRun.symbols.length ? simRun.symbols.map((s,k) => `<span class="${k < st.index-1 ? 'done' : k === st.index-1 ? 'cur' : ''}">${esc(s)}</span>`).join('') : '<span>ε (empty string)</span>';
+  $('t4n').textContent = `Step ${i}/${n-1}: ${st.note}`; $('t4c').textContent = `${i}/${n-1}`;
+  $('t4v').innerHTML = i === n-1 ? `<span class="${simRun.accepted?'ok':'bad'}">${simRun.accepted?'ACCEPTED':'REJECTED'}</span> <span style="font-size:14px;font-weight:400;color:var(--muted)">${esc(simRun.reason)}</span>` : '';
+}
+function playT4(){ clearInterval(timer); $('t4r').value = 0; showT4(0); timer = setInterval(() => { const r = $('t4r'); if(+r.value >= +r.max){ clearInterval(timer); return; } stepT('t4', 1); }, 800); }
+
+/* ---------------- tab 5 ---------------- */
+async function runClosure(){
+  const res = await api('closure', {op: $('op').value, a: $('aText').value, b: $('bText').value}); err('cloErr', res.error); ver('cloVer', res.verified);
+  $('cloSend').disabled = $('cloSend3').disabled = !!res.error;
+  if(res.error){ R.t5 = null; ['t5a','t5b','t5d'].forEach(x=>drawAut($(x),null)); $('t5t').innerHTML=''; return; }
+  R.t5 = res; const a = res.automaton;
+  drawAut($('t5a'), res.inputs[0]); drawAut($('t5b'), res.inputs[1]); drawAut($('t5d'), a);
+  $('cloTitle').textContent = `${$('op').value}: ${a.states.length} states, accepting ${a.accept.join(', ') || 'none'}`;
+  $('t5n').textContent = res.steps.map((s,i) => `${i+1}. ${s.note}`).join('\n');
+  $('t5t').innerHTML = res.table.length ? '<tr><th>pair state</th>' + a.alphabet.map(s=>`<th>${esc(s)}</th>`).join('') + '<th>final?</th></tr>' + res.table.map(r => `<tr><td>${r.state===a.start?'→ ':''}${esc(r.state)}</td>` + a.alphabet.map(s=>`<td>${esc(r.moves[s])}</td>`).join('') + `<td>${r.accepting?'yes':''}</td></tr>`).join('') : '<tr><td>complement: same states, accepting set swapped</td></tr>';
+  testClosure();
+}
+async function testClosure(){
+  if(!R.t5) return; const words = $('cloWords').value.split(',').map(w=>w.trim());
+  const res = await api('simulate', {text: R.t5.automaton.text, kind: 'DFA', words});
+  $('cloTest').innerHTML = '<tr><th>string</th><th>in result language?</th></tr>' + (res.runs||[]).map(r => r.error ? `<tr><td>${esc(r.word)}</td><td class="bad">${esc(r.error)}</td></tr>` : `<tr><td>${esc(r.word||'ε')}</td><td class="${r.accepted?'ok':'bad'}">${r.accepted?'yes':'no'}</td></tr>`).join('');
+}
+
+/* ---------------- examples ---------------- */
+const EX = {
+ re: [['(a|b)*abb','(a|b)*abb'],['a(b|c)*','a(b|c)*'],['(ab)+','(ab)+'],['a?b*','a?b*'],['ε','ε'],['error: (a|b','(a|b'],['error: a||b','a||b'],['error: *a','*a']],
+ nfa: [['ε-NFA: a*b* ','states: 0 1\nalphabet: a b\nstart: 0\naccept: 1\n0 a 0\n0 eps 1\n1 b 1'],
+       ['NFA: ends with 01','states: p q r\nalphabet: 0 1\nstart: p\naccept: r\np 0 p\np 1 p\np 0 q\nq 1 r'],
+       ['ε-NFA: (a|b)*a','states: 0 1 2 3 4\nalphabet: a b\nstart: 0\naccept: 4\n0 eps 1\n0 eps 3\n1 a 2\n1 b 2\n2 eps 0\n3 a 4'],
+       ['NFA: 3rd from last is a','states: s1 s2 s3 s4\nalphabet: a b\nstart: s1\naccept: s4\ns1 a s1\ns1 b s1\ns1 a s2\ns2 a s3\ns2 b s3\ns3 a s4\ns3 b s4'],
+       ['error: unknown symbol','states: 0 1\nalphabet: a\nstart: 0\naccept: 1\n0 c 1']],
+ min: [['redundant + unreachable','states: A B C D E F G\nalphabet: 0 1\nstart: A\naccept: C\nA 0 B\nA 1 F\nB 0 G\nB 1 C\nC 0 A\nC 1 C\nD 0 C\nD 1 G\nE 0 H\nE 1 F\nF 0 C\nF 1 G\nG 0 G\nG 1 E\n'.replace('E 0 H','E 0 B')],
+       ['partial DFA (trap added)','states: q0 q1 q2\nalphabet: a b\nstart: q0\naccept: q2\nq0 a q1\nq1 b q2\nq2 a q1'],
+       ['already minimal (even a)','states: e o\nalphabet: a b\nstart: e\naccept: e\ne a o\no a e\ne b e\no b o'],
+       ['all states equivalent','states: x y z\nalphabet: a\nstart: x\naccept: x y z\nx a y\ny a z\nz a x'],
+       ['error: nondeterministic','states: 1 2\nalphabet: a\nstart: 1\naccept: 2\n1 a 1\n1 a 2']],
+ sim: [['DFA: even number of a','DFA','states: e o\nalphabet: a b\nstart: e\naccept: e\ne a o\no a e\ne b e\no b o','aa\nab\nbab\n\nabc\nbaab'],
+       ['DFA partial: (ab)*','DFA','states: s t\nalphabet: a b\nstart: s\naccept: s\ns a t\nt b s','abab\naba\nbb\n'],
+       ['NFA: ends with 01','NFA','states: p q r\nalphabet: 0 1\nstart: p\naccept: r\np 0 p\np 1 p\np 0 q\nq 1 r','1101\n110\n01\n'],
+       ['ε-NFA: a*b*','NFA','states: 0 1\nalphabet: a b\nstart: 0\naccept: 1\n0 a 0\n0 eps 1\n1 b 1','aabbb\nba\n\nb'],
+       ['Drone mission FSM','DFA',null,'start system_ready target_altitude_reached stable mission_complete home_reached ground_contact\nstart system_ready target_altitude_reached stable obstacle_detected path_clear mission_complete home_reached ground_contact\nstart system_ready timeout\nstart stable\nstart system_ready target_altitude_reached stable obstacle_detected mission_complete']],
+ clo: [['A: even a,  B: odd b','states: p0 p1\nalphabet: a b\nstart: p0\naccept: p0\np0 a p1\np1 a p0\np0 b p0\np1 b p1','states: r0 r1\nalphabet: a b\nstart: r0\naccept: r1\nr0 b r1\nr1 b r0\nr0 a r0\nr1 a r1'],
+       ['A: ends in b, B: contains aa','states: x y\nalphabet: a b\nstart: x\naccept: y\nx a x\nx b y\ny a x\ny b y','states: 0 1 2\nalphabet: a b\nstart: 0\naccept: 2\n0 a 1\n0 b 0\n1 a 2\n1 b 0\n2 a 2\n2 b 2'],
+       ['different alphabets (partial)','states: s t\nalphabet: a\nstart: s\naccept: t\ns a t','states: u v\nalphabet: b\nstart: u\naccept: u\nu b v\nv b u']]
+};
+function exButtons(id, list, fn){ $(id).innerHTML = ''; list.forEach(e => { const b = document.createElement('button'); b.className='g'; b.textContent = e[0]; b.onclick = () => fn(e); $(id).appendChild(b); }); }
+let FLIGHT = '';
+exButtons('reEx', EX.re, e => { $('re').value = e[1]; runThompson(); });
+exButtons('nfaEx', EX.nfa, e => { $('nfaText').value = e[1]; runSubset(); });
+exButtons('minEx', EX.min, e => { $('minText').value = e[1]; runMin(); });
+exButtons('simEx', EX.sim, e => { $('simText').value = e[2] || FLIGHT; document.querySelector(`input[name=kind][value=${e[1]}]`).checked = true; $('simWords').value = e[3]; runSim(); });
+exButtons('cloEx', EX.clo, e => { $('aText').value = e[1]; $('bText').value = e[2]; runClosure(); });
+$('nfaText').value = EX.nfa[2][1]; $('minText').value = EX.min[0][1]; $('simText').value = EX.sim[0][2]; $('simWords').value = EX.sim[0][3];
+$('aText').value = EX.clo[0][1]; $('bText').value = EX.clo[0][2];
+/* deep link for demos/screenshots: #tab[:step[:example]]  e.g. #t2:4  or  #t4:3:4 */
+async function boot(){
+  if(/[?&]light\b/.test(location.search)) document.documentElement.dataset.theme = 'light';
+  if(/[?&]dark\b/.test(location.search)) document.documentElement.dataset.theme = 'dark';
+  const r = await api('presets', {}); FLIGHT = r.flight;
+  const [t, st, ex] = location.hash.slice(1).split(':');
+  if(!t){ await runThompson(); return; }
+  show(t);
+  const box = {t1:'reEx',t2:'nfaEx',t3:'minEx',t4:'simEx',t5:'cloEx'}[t];
+  if(ex !== undefined && ex !== '' && box){ $(box).children[+ex].click(); await new Promise(z => setTimeout(z, 400)); }
+  else { const f = {t1:runThompson,t2:runSubset,t3:runMin,t4:runSim,t5:runClosure}[t]; if(f) await f(); }
+  if(st !== undefined && st !== '' && $(t+'r')){ const v = st === 'end' ? +$(t+'r').max : +st; $(t+'r').value = v; ({t1:showT1,t2:showT2,t3:showT3,t4:showT4})[t](v); }
+}
+boot();
+</script>
+</body>
+</html>

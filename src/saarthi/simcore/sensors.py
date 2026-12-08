@@ -11,6 +11,11 @@ scale error) -> bias (initial + random walk + temperature) -> white noise (densi
 sqrt(rate)) -> first-order low-pass at the configured bandwidth -> saturation -> quantisation
 -> driver rotation back to body FRD with the NOMINAL mount -> transport latency queue.
 GPS is not modelled here: the default suite is GPS-denied.
+
+Die temperature: by default each sensor sits at its steady operating temperature from t = 0.
+With the `sensor_warmup` fidelity model (`warmup_tau_s`) the die starts at ambient after
+power-on and settles exponentially (board self-heating, or the BMI088 heater), so the
+temperature coefficients produce the slow post-power-on bias/altitude drift seen on real boards.
 """
 from __future__ import annotations
 
@@ -245,6 +250,14 @@ class ImuModel(_Instance):
         self.fg = [0.0, 0.0, 0.0]
         self.fa = [0.0, 0.0, -G]
         self.primed = False
+        self.warmup_tau_s: float | None = None
+
+    def die_temperature(self, t: float, ambient_c: float) -> float:
+        if self.warmup_tau_s is None:
+            return self.temp_value if self.temp_mode == "heated" else ambient_c + self.temp_value
+        if self.temp_mode == "heated":   # closed-loop heater: faster than passive self-heating
+            return ambient_c + (self.temp_value - ambient_c) * (1.0 - math.exp(-4.0 * t / self.warmup_tau_s))
+        return ambient_c + self.temp_value * (1.0 - math.exp(-t / self.warmup_tau_s))
 
     def sample(self, truth: Truth, shared: SharedDisturbances, faults: FaultSet, step: int) -> None:
         if (step + self.offset) % self.period:
@@ -256,7 +269,7 @@ class ImuModel(_Instance):
                   v_add(v_cross(truth.alpha_body, self.r), v_cross(w, v_cross(w, self.r))))
         f = v_add(f, tuple(self.iso * x for x in shared.accel))
         w = v_add(w, tuple(self.iso * x for x in shared.gyro))
-        temp = self.temp_value if self.temp_mode == "heated" else truth.ambient_c + self.temp_value
+        temp = self.die_temperature(t, truth.ambient_c)
         dT = temp - 25.0
         rng = self.rng
         self.g_bias = tuple(b + self.g_rw * rng.gauss(0, 1) for b in self.g_bias)
@@ -307,6 +320,7 @@ class BaroModel(_Instance):
         lag = float(cfg.get("lag_s", 0.0))
         self.alpha = 1 - math.exp(-1 / (self.rate * lag)) if lag > 0 else 1.0
         self.filtered = None
+        self.warmup_tau_s: float | None = None
 
     def sample(self, truth: Truth, shared: SharedDisturbances, faults: FaultSet, step: int, shared_pa: float) -> None:
         if (step + self.offset) % self.period:
@@ -321,7 +335,10 @@ class BaroModel(_Instance):
         airspeed2 = rel[0] ** 2 + rel[1] ** 2 + rel[2] ** 2
         load = truth.total_thrust / truth.hover_thrust if truth.hover_thrust > 0 else 0.0
         local = -6.0 * load * self.exposure - 0.1 * 0.5 * rho * airspeed2 + shared_pa
-        temp_c = truth.ambient_c + 6.0
+        if self.warmup_tau_s is None:
+            temp_c = truth.ambient_c + 6.0
+        else:
+            temp_c = truth.ambient_c + 6.0 * (1.0 - math.exp(-t / self.warmup_tau_s))
         value = p + local + self.bias + self.drift_rate * t + self.tc * (temp_c - 25.0)
         for fl in fnow:
             if fl.kind == "bias_jump":
@@ -367,7 +384,7 @@ class SensorSuite:
     """All onboard sensors of one configuration. GPS is absent by construction."""
 
     def __init__(self, path: str | Path = DEFAULT_SENSORS, *, seed: int, plant_rate_hz: float, hover_omega: float,
-                 faults: FaultSet | None = None) -> None:
+                 faults: FaultSet | None = None, warmup: bool = False) -> None:
         cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
         if cfg.get("schema") != "saarthi.sim.sensors/1":
             raise ValueError("unsupported sensor schema")
@@ -383,6 +400,12 @@ class SensorSuite:
         ids = [m.key for m in self.imus + self.baros + self.mags]
         if len(set(ids)) != len(ids):
             raise ValueError("duplicate sensor ids")
+        if warmup:
+            tau = float(cfg.get("board_thermal", {}).get("warmup_tau_s", 120.0))
+            if not tau > 0:
+                raise ValueError("board_thermal.warmup_tau_s must be positive")
+            for m in self.imus + self.baros:
+                m.warmup_tau_s = tau
         self.step_index = 0
 
     def update(self, truth: Truth, dt: float) -> None:

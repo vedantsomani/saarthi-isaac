@@ -1,5 +1,10 @@
 # Unreal Engine 5 view
 
+**Current upgrade:** see [Unreal Chaos and environments](UNREAL_CHAOS.md) for the new
+Chaos backend, three outdoor settings and launch commands. The measurements and
+display-only architecture below describe the earlier reference-core version; they
+do not validate the new Chaos mode.
+
 Audience: people running the simulator with the Unreal view, and whoever maintains it.
 
 ## What it is

@@ -149,5 +149,7 @@ improvement in the navigation stack.
   small (hover spec met in calm air), so earlier evidence did not show it; the Unreal FPV view made it
   visible. Likely cause: VO velocity noise/latency through the firmware's position/velocity gains. Needs a
   tuning/estimator decision by the owner (filtering the odometry velocity, lower velocity-loop gain, or
-  latency compensation); not changed here. The Unreal HUD shows sim-truth and Unreal-actor attitude side by side
+  latency compensation); not changed here. It predates today's Unreal/climate changes: the 07:30 acceptance
+  soak recording (`gui_test_range_20261116_073033`) shows the same behaviour (1-s windows, 95th-percentile
+  peak-to-peak roll 18.4°, max |roll| 23.2°). The Unreal HUD shows sim-truth and Unreal-actor attitude side by side
   (they agree to 0.1°, which is how the Unreal view was ruled out as the cause).

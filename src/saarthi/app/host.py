@@ -38,11 +38,15 @@ class SessionConfig:
     output_stage: str = "g474"        # g474 | passthrough
     vajra: bool = True
     start_ned: tuple = (0.0, 0.0, 0.0)
+    gnss_scenario: str | None = None
+    fidelity: str = "baseline"        # baseline | realistic (physics models, docs/sim/FIDELITY.md)
 
     def start_position(self) -> tuple:
         if self.start_ned != (0.0, 0.0, 0.0):
             return self.start_ned
-        return {"test_range": (-120.0, 0.0, 0.0), "bennett": (-40.0, -20.0, 0.0), "indoor": (-6.0, -14.0, 0.0)}[self.world]
+        return {"test_range": (-120.0, 0.0, 0.0), "bennett": (-40.0, -20.0, 0.0),
+                "indoor": (-6.0, -14.0, 0.0), "coastal": (-120.0, 8.0, 0.0),
+                "foothills": (-110.0, 0.0, 0.0)}[self.world]
 
 
 @dataclass
@@ -65,7 +69,11 @@ class SimHost:
         from saarthi.simcore.scenario import environment_config
         self.sim_config = SimConfig(seed=cfg.seed, environment=environment_config(cfg.environment),
                                     start_ned=cfg.start_position(),
-                                    ambient_c=PRESETS[cfg.environment].get("ambient_c", 25.0))
+                                    ambient_c=PRESETS[cfg.environment].get("ambient_c", 25.0),
+                                    fidelity=cfg.fidelity)
+        if cfg.gnss_scenario:
+            from saarthi.simcore.gnss import GnssConfig
+            self.sim_config.gnss = GnssConfig.load(cfg.gnss_scenario)
         self.stage = G474OutputStage(seed=cfg.seed) if cfg.output_stage == "g474" else None
         self.chute = Parachute(output_stage=self.stage) if self.stage is not None else None
         self.recorder = Recorder(50.0)
@@ -282,7 +290,10 @@ class SimHost:
     def save_recording(self) -> Path:
         out = ROOT / "logs" / "sim" / f"gui_{self.cfg.world}_{time.strftime('%Y%m%d_%H%M%S')}"
         events = self.sim.vehicle.events + self.ui_events + [{"t": e["t"], "firmware": e["events"]} for e in self.sim.firmware_events]
+        if self.sim.gnss:
+            events += self.sim.gnss.events
         summary = {"source": "interactive", "config": self.cfg.__dict__, "sim_duration_s": self.sim.t,
+                   "gnss_config": self.sim.config.gnss.to_dict() if self.sim.config.gnss else None,
                    "parachute": self.chute.status() if self.chute else None,
                    "output_stage": self.stage.status() if self.stage else "pass-through",
                    "companion": self.companion.summary() if self.companion else None}
@@ -294,7 +305,7 @@ class SimHost:
             "Controller": "Saarthi firmware fc.c + NEW fcm.c (host SITL build; not MCU emulation)",
             "Safety MCU": "G474 functional model (not cycle-accurate)" if self.stage else "pass-through (no safety model)",
             "Navigation": "Companion downward VO + TF-Luna (declared addition)" if self.companion else "IMU/baro/mag only (horizontal drift expected)",
-            "GPS": "Disabled (GPS-denied configuration)",
+            "GPS": self.sim.gnss.status() if self.sim.gnss else "Disabled (GPS-denied configuration)",
             "Network": "VAJRA Python implementation over emulated mesh" if self.vajra else f"VAJRA {self.vajra_status.get('state')}",
             "HIL": "Not connected (no authorised bench)",
             "Aircraft": "Tarot 650-class PROVISIONAL parameters (no CAD/measurements)",

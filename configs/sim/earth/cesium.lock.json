@@ -1,0 +1,11 @@
+{
+  "plugin": "CesiumForUnreal",
+  "version": "2.31.0",
+  "unreal_engine": "5.8",
+  "release": "https://github.com/CesiumGS/cesium-unreal/releases/tag/v2.31.0",
+  "url": "https://github.com/CesiumGS/cesium-unreal/releases/download/v2.31.0/CesiumForUnreal-58-v2.31.0.zip",
+  "sha256": "6bab4f6e16d384c72e2a4ef9e69dc80933ef5132ee31cd5f7c09640fa87cfe91",
+  "archive_bytes": 1258601998,
+  "destination": "unreal/SaarthiUE/Plugins",
+  "license": "Apache-2.0; retain bundled third-party notices"
+}

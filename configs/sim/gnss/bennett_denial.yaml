@@ -1,0 +1,20 @@
+schema: saarthi.gnss.v1
+# Ellipsoidal height is a provisional local datum, NOT surveyed campus elevation.
+origin:
+  latitude_deg: 28.4506430
+  longitude_deg: 77.5837983
+  altitude_m: 0.0
+receiver:
+  rate_hz: 10.0
+  latency_s: 0.08
+  acquisition_s: 1.0
+  recovery_s: 2.0
+  position_sigma_m: 0.6
+  velocity_sigma_mps: 0.08
+denied:
+  - name: training_zone
+    center:
+      latitude_deg: 28.4509
+      longitude_deg: 77.5838
+      altitude_m: 8.0
+    radius_m: 25.0

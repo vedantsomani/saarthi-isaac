@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saarthi · Earth scenario studio</title>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.147/Build/Cesium/Cesium.js"></script>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.147/Build/Cesium/Widgets/widgets.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#e8eff5;font:14px system-ui}main{display:grid;grid-template-columns:370px 1fr;height:100vh}aside{padding:25px;overflow:auto;border-right:1px solid #31414c}h1{font-size:27px;letter-spacing:-1px;margin:5px 0 12px}h2{font-size:16px;margin:25px 0 12px}.eyebrow{font-size:11px;color:#65ddbb;letter-spacing:2px}p{line-height:1.6;color:#a6bac9}.row{display:flex;gap:8px;margin:9px 0}.row>*{flex:1;min-width:0}label{display:block;font-size:12px;color:#a6bac9}input,select,button{width:100%;padding:10px;border:1px solid #3b5264;border-radius:6px;background:#1b2a36;color:#fff;font:inherit;margin-top:5px}button{cursor:pointer}button:hover{border-color:#65ddbb}.primary{background:#61d9b5;color:#122a23;border:0;font-weight:700}.zone{padding:12px;border:1px solid #344958;border-radius:8px;margin:10px 0}.zone input{padding:7px}.zone button{padding:6px;color:#ffc4bb}.notice{padding:12px;background:#253227;border-left:3px solid #b9cc6a;line-height:1.5;font-size:12px}.map{position:relative;min-width:0}#globe{height:100%;width:100%}#status{position:absolute;top:18px;left:18px;right:18px;padding:12px 18px;border-radius:8px;background:#101820e8;color:#c5eadf;pointer-events:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c131b;padding:12px;border-radius:6px;font-size:11px}details{margin:15px 0}summary{cursor:pointer;color:#9bd9c4}#saved{color:#65ddbb;line-height:1.6}a{color:#65ddbb}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}.map{height:60vh;grid-row:1}aside{max-height:none}}
+@media(min-width:761px){aside,.map{height:100vh;min-height:0}main{grid-template-rows:minmax(0,1fr)}}
+</style></head><body><main><aside>
+<div class="eyebrow">SAARTHI / SCENARIO STUDIO</div><h1>Earth. Your experiment.</h1>
+<p>Choose an origin. Place GPS-denied spheres. Save a repeatable sensor scenario.</p>
+<div class="row"><button id="region">North India &amp; surroundings</button><button id="whole">Whole Earth</button></div>
+<label>Click action<select id="action"><option value="inspect">Explore globe</option><option value="origin">Set local flight origin</option><option value="zone">Add denied sphere</option></select></label>
+<h2>Flight origin · WGS84</h2>
+<div class="row"><label>Latitude °<input id="lat" type="number" step=".000001" min="-90" max="90"></label><label>Longitude °<input id="lon" type="number" step=".000001" min="-180" max="180"></label></div>
+<label>Ellipsoidal height m<input id="alt" type="number" step="1"></label>
+<button id="locate">Zoom to origin</button>
+<h2>GPS-denied regions</h2><p>Click the globe in “Add denied sphere” mode. Adjust each centre and radius below. The red volumes block GPS only.</p>
+<label>Radius for new spheres · m<input id="radius" type="number" value="250" min="1" max="1000000"></label>
+<button id="add">Add sphere at origin</button><div id="zones"></div>
+<h2>Receiver</h2><div class="row"><label>Recovery delay · s<input id="recovery" type="number" min="0" max="120" step=".1" value="2"></label><label>Experiment seed<input id="seed" type="number" min="0" value="1"></label></div>
+<button class="primary" id="save">Save scenario</button><div id="saved" role="status"></div><pre id="command">Save to get the launch command.</pre>
+<div class="notice">The local flight currently uses the Bennett test scene at your chosen geographic origin. Streamed terrain is not yet connected to its collision or navigation-camera models. The globe is a planning view.</div>
+<details><summary>Terrain &amp; buildings data</summary><p id="dataStatus">Default: coarse Natural Earth imagery on the WGS84 ellipsoid. No measured terrain heights.</p><label>Cesium ion token · stays in this browser session<input id="token" type="password" autocomplete="off"></label><button id="terrain">Load world terrain &amp; buildings</button><p>Dataset coverage and accuracy vary. Heights here are ellipsoidal, not mean sea level. <a href="https://cesium.com/learn/cesiumjs-learn/cesiumjs-quickstart/" target="_blank" rel="noopener">Data setup</a></p></details>
+</aside><section class="map"><div id="globe"></div><div id="status" role="status">Loading Earth…</div></section></main>
+<script type="module">
+const $=id=>document.getElementById(id), status=t=>$('status').textContent=t;
+let cfg,viewer,terrainLoaded=false;
+try{
+if(!window.Cesium)throw Error('Cesium did not load. Internet access to cesium.com is required.');
+Cesium.Ion.defaultAccessToken='';
+const imagery=await Cesium.TileMapServiceImageryProvider.fromUrl(Cesium.buildModuleUrl('Assets/Textures/NaturalEarthII'));
+viewer=new Cesium.Viewer('globe',{baseLayer:new Cesium.ImageryLayer(imagery),baseLayerPicker:false,geocoder:false,timeline:false,animation:false,sceneModePicker:false,selectionIndicator:false,infoBox:false});
+viewer.scene.globe.depthTestAgainstTerrain=false;
+cfg=await(await fetch('/config')).json();cfg.receiver??={};cfg.denied??=[];
+$('seed').value=cfg.seed??1;
+function syncOrigin(){for(const [id,key] of [['lat','latitude_deg'],['lon','longitude_deg'],['alt','altitude_m']])$(id).value=cfg.origin[key]??0;$('recovery').value=cfg.receiver.recovery_s??2;}
+function point(c){return Cesium.Cartesian3.fromDegrees(c.longitude_deg,c.latitude_deg,c.altitude_m??0);}
+function render(){viewer.entities.removeAll();viewer.entities.add({position:point(cfg.origin),point:{pixelSize:12,color:Cesium.Color.AQUAMARINE,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:'LOCAL ORIGIN',font:'13px sans-serif',pixelOffset:new Cesium.Cartesian2(0,-23),disableDepthTestDistance:Number.POSITIVE_INFINITY}});$('zones').replaceChildren();
+cfg.denied.forEach((z,i)=>{viewer.entities.add({position:point(z.center),ellipsoid:{radii:new Cesium.Cartesian3(z.radius_m,z.radius_m,z.radius_m),material:Cesium.Color.TOMATO.withAlpha(.25),outline:true,outlineColor:Cesium.Color.TOMATO}});
+const box=document.createElement('div');box.className='zone';
+const field=(label,value,set,step='any')=>{const l=document.createElement('label');l.textContent=label;const e=document.createElement('input');e.type='number';e.step=step;e.value=value;e.onchange=()=>{if(Number.isFinite(e.valueAsNumber)){set(e.valueAsNumber);render();}};l.append(e);box.append(l);};
+const title=document.createElement('b');title.textContent=z.name;box.append(title);
+field('Latitude °',z.center.latitude_deg,v=>z.center.latitude_deg=v);field('Longitude °',z.center.longitude_deg,v=>z.center.longitude_deg=v);field('Centre ellipsoidal height m',z.center.altitude_m??0,v=>z.center.altitude_m=v);field('Radius m',z.radius_m,v=>z.radius_m=Math.max(1,v));
+const remove=document.createElement('button');remove.textContent='Remove region';remove.onclick=()=>{cfg.denied.splice(i,1);render();};box.append(remove);$('zones').append(box);});}
+function addZone(c){if(cfg.denied.length>=64){status('Maximum 64 regions');return;}const radius=$('radius').valueAsNumber;if(!Number.isFinite(radius)||radius<=0){status('Enter a positive radius');return;}cfg.denied.push({name:'zone_'+Date.now(),center:{...c},radius_m:radius});render();status('Region added. Adjust its radius and height, then save.');}
+function go(lon,lat,height){viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,height)});}
+$('region').onclick=()=>go(75,30,3000000);$('whole').onclick=()=>go(75,25,18000000);$('locate').onclick=()=>go(cfg.origin.longitude_deg,cfg.origin.latitude_deg,(cfg.origin.altitude_m??0)+5000);
+for(const [id,key] of [['lat','latitude_deg'],['lon','longitude_deg'],['alt','altitude_m']])$(id).onchange=()=>{if($(id).checkValidity()&&Number.isFinite($(id).valueAsNumber)){cfg.origin[key]=$(id).valueAsNumber;render();}};
+$('add').onclick=()=>addZone(cfg.origin);
+viewer.screenSpaceEventHandler.setInputAction(click=>{if($('action').value==='inspect')return;const ray=viewer.camera.getPickRay(click.position),hit=ray&&viewer.scene.globe.pick(ray,viewer.scene);if(!hit)return;const c=Cesium.Cartographic.fromCartesian(hit),p={latitude_deg:Cesium.Math.toDegrees(c.latitude),longitude_deg:Cesium.Math.toDegrees(c.longitude),altitude_m:terrainLoaded?c.height:cfg.origin.altitude_m??0};if($('action').value==='origin'){cfg.origin=p;syncOrigin();render();}else addZone(p);},Cesium.ScreenSpaceEventType.LEFT_CLICK);
+$('save').onclick=async()=>{try{cfg.receiver.recovery_s=$('recovery').valueAsNumber;cfg.seed=$('seed').valueAsNumber;if(!Number.isInteger(cfg.seed)||cfg.seed<0)throw Error('Seed must be a non-negative integer.');const response=await fetch('/scenario',{method:'POST',headers:{'Content-Type':'application/json','X-Session-Nonce':'__SESSION_NONCE__'},body:JSON.stringify(cfg)});const result=await response.json();if(!response.ok)throw Error(result.error);$('saved').textContent='Saved. No flight has been started.';$('command').textContent='.\\scripts\\saarthi_unreal.bat --gnss-scenario configs/local/gnss_session.json --seed '+cfg.seed+'\n\nBuild the Unreal Earth planning level:\n.\\scripts\\ue_earth.bat --config configs/local/gnss_session.json';}catch(e){$('saved').textContent=e.message;}};
+$('terrain').onclick=async()=>{try{if(terrainLoaded)return;const token=$('token').value.trim();if(!token)throw Error('Enter your own Cesium ion token to load this data.');Cesium.Ion.defaultAccessToken=token;const terrain=await Cesium.createWorldTerrainAsync();viewer.terrainProvider=terrain;terrainLoaded=true;$('dataStatus').textContent='World terrain enabled. Loading buildings…';try{viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync());$('dataStatus').textContent='World terrain and OSM buildings enabled. Coverage and accuracy vary.';}catch(e){$('dataStatus').textContent='World terrain enabled; buildings failed: '+e.message;}$('token').value='';}catch(e){$('dataStatus').textContent=e.message;}};
+syncOrigin();render();$('region').click();status('WGS84 · 1 metre = 1 metre · drag to orbit, scroll to zoom');
+}catch(error){status(error.message);}
+</script></body></html>

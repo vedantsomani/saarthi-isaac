@@ -29,7 +29,7 @@ def save(path):
         REPORT["warnings"].append(f"save failed: {path}")
 
 
-MATERIAL_VERSION = 4
+MATERIAL_VERSION = 6
 
 
 def shared(path, make):
@@ -153,6 +153,7 @@ def master_surface(path, foliage=False, wind_mpc=None):
     spec = _param(m, unreal.MaterialExpressionScalarParameter, "Specular", -300, 860, default_value=0.5)
     MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     if foliage:
+        m.set_editor_property("two_sided", True)
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         sss = _expr(m, unreal.MaterialExpressionMultiply, -300, 960)
         MEL.connect_material_expressions(albedo, "RGB", sss, "A")
@@ -160,14 +161,25 @@ def master_surface(path, foliage=False, wind_mpc=None):
         k.set_editor_property("r", 0.6)
         MEL.connect_material_expressions(k, "", sss, "B")
         MEL.connect_material_property(sss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-        if wind_mpc is not None and os.environ.get("SAARTHI_FOLIAGE_SWAY") == "1":
-            # Disabled by default: this graph fails to compile on UE 5.8 ("float2 and float3" in a Multiply,
-            # node not identified). Trees are static until it is fixed; physics wind is unaffected.
-            _wind_wpo(m, wind_mpc)
+        gentle_sway(m)
     MEL.layout_material_expressions(m)
     MEL.recompile_material(m)
     save(path)
     return m
+
+
+def gentle_sway(m):
+    """Small ambient canopy animation, independent of the physical wind model."""
+    t = _expr(m, unreal.MaterialExpressionTime, -800, 1200)
+    sine = _expr(m, unreal.MaterialExpressionSine, -600, 1200)
+    sine.set_editor_property("period", 3.5)
+    MEL.connect_material_expressions(t, "", sine, "")
+    direction = _expr(m, unreal.MaterialExpressionConstant3Vector, -600, 1350)
+    direction.set_editor_property("constant", unreal.LinearColor(2.0, 0.8, 0.0, 1.0))
+    result = _expr(m, unreal.MaterialExpressionMultiply, -350, 1200)
+    MEL.connect_material_expressions(sine, "", result, "A")
+    MEL.connect_material_expressions(direction, "", result, "B")
+    MEL.connect_material_property(result, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
 def _wind_wpo(m, mpc):
@@ -334,11 +346,11 @@ class Buffers:
     def __init__(self):
         self.v, self.n, self.uv, self.t = [], [], [], []
 
-    def tri(self, pts, normal, uvs, flip):
+    def tri(self, pts, normal, uvs, flip, normals=None):
         base = len(self.v)
-        for p, uv in zip(pts, uvs):
+        for index,(p, uv) in enumerate(zip(pts, uvs)):
             self.v.append(p)
-            self.n.append(normal)
+            self.n.append(normals[index] if normals is not None else normal)
             self.uv.append(uv)
         self.t.append((base, base + 2, base + 1) if flip else (base, base + 1, base + 2))
 
@@ -387,18 +399,21 @@ def to_dynamic_mesh(b):
     return mesh
 
 
-def save_mesh(mesh, path, material, nanite=False):
+def save_mesh(mesh, path, material, nanite=False, collision=False):
     fresh(path)
     opts = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
     opts.set_editor_property("enable_recompute_normals", False)
     opts.set_editor_property("enable_recompute_tangents", True)
     opts.set_editor_property("enable_nanite", nanite)
-    opts.set_editor_property("enable_collision", False)
+    opts.set_editor_property("enable_collision", collision)
     lib = getattr(unreal, "GeometryScript_NewAssetUtils", None) or unreal.GeometryScript_AssetUtils
     sm, outcome = lib.create_new_static_mesh_asset_from_mesh(mesh, path, opts)
     if sm is None:
         raise RuntimeError(f"static mesh creation failed: {path} ({outcome})")
     sm.set_material(0, material)
+    if collision:
+        body = sm.get_editor_property("body_setup")
+        body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     save(path)
     return sm
 
@@ -438,7 +453,7 @@ def unit_mesh(kind, path, material):
                    [(u0, 0), (u1, 0), (u1, -1.5), (u0, -1.5)], FLIP)
             b.tri([(0, 0, 1), (ax, ay, 1), (bx, by, 1)], (0, 0, 1), [(0, 0), (ax, ay), (bx, by)], FLIP)
             b.tri([(0, 0, 0), (bx, by, 0), (ax, ay, 0)], (0, 0, -1), [(0, 0), (bx, by), (ax, ay)], FLIP)
-    return save_mesh(to_dynamic_mesh(b), path, material)
+    return save_mesh(to_dynamic_mesh(b), path, material, collision=True)
 
 
 # ---------------------------------------------------------------------------------- level
@@ -552,6 +567,27 @@ def build_drone(eas, meshes, manifest, prop_mesh, disc_mesh, blur_mat):
     root.set_actor_label("SaarthiDrone")
     root.tags = ["saarthi_drone"]
     root.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    # A hidden, simple collision proxy is the sole simulated rigid body. Render parts
+    # remain attached and non-colliding; Chaos gravity/contact acts on this root.
+    proxy = Buffers()
+    prism_buffers(proxy, [(-25,-25),(25,-25),(25,25),(-25,25)], -20, 20, roof=True, floor=True)
+    sm = save_mesh(to_dynamic_mesh(proxy), f"{ROOT}/Drone/SM_ChaosBody", prop_mesh.get_material(0))
+    unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).add_simple_collisions(sm, unreal.ScriptCollisionShapeType.BOX)
+    save(f"{ROOT}/Drone/SM_ChaosBody")
+    root.static_mesh_component.set_static_mesh(sm)
+    root.static_mesh_component.set_visibility(False, False)
+    root.static_mesh_component.set_collision_profile_name("NoCollision")  # runtime opts into Chaos
+    root.tags = ["saarthi_drone", "saarthi_chaos_ready"]
+    required = ("set_simulate_physics", "get_inertia_tensor", "add_force", "add_torque_in_radians",
+                "get_physics_linear_velocity", "get_physics_angular_velocity_in_radians",
+                "set_physics_angular_velocity_in_radians", "set_mass_override_in_kg", "is_simulating_physics")
+    missing = [name for name in required if not hasattr(root.static_mesh_component, name)]
+    if missing:
+        raise RuntimeError(f"installed Unreal Python API lacks Chaos methods: {missing}")
+    REPORT["chaos_asset"] = {"simple_collision_count": unreal.get_editor_subsystem(
+        unreal.StaticMeshEditorSubsystem).get_simple_collision_count(sm), "runtime_api_present": True}
+    if REPORT["chaos_asset"]["simple_collision_count"] < 1:
+        raise RuntimeError("drone has no simple Chaos collision")
     f_axis, f_sign, u_axis, u_sign = _axis_frame(meshes)
     REPORT["drone_axes"] = [f_axis, f_sign, u_axis, u_sign]
     # Build the rotation that takes imported basis to actor basis (X fwd, Z up) from axis indices.
@@ -580,6 +616,7 @@ def build_drone(eas, meshes, manifest, prop_mesh, disc_mesh, blur_mat):
         a.set_actor_label(f"drone_{name}")
         a.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
         a.static_mesh_component.set_cast_shadow(True)
+        a.static_mesh_component.set_collision_profile_name("NoCollision")
         a.attach_to_actor(root, "", unreal.AttachmentRule.KEEP_RELATIVE, unreal.AttachmentRule.KEEP_RELATIVE,
                           unreal.AttachmentRule.KEEP_RELATIVE, False)
         a.set_actor_relative_rotation(_matrix_to_rotator(m), False, False)
@@ -590,6 +627,7 @@ def build_drone(eas, meshes, manifest, prop_mesh, disc_mesh, blur_mat):
             a = eas.spawn_actor_from_object(mesh, unreal.Vector(0, 0, 0))
             a.set_actor_label(label)
             a.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            a.static_mesh_component.set_collision_profile_name("NoCollision")
             a.attach_to_actor(root, "", unreal.AttachmentRule.KEEP_RELATIVE, unreal.AttachmentRule.KEEP_RELATIVE,
                               unreal.AttachmentRule.KEEP_RELATIVE, False)
             a.set_actor_relative_location(unreal.Vector(x, y, z), False, False)
@@ -624,6 +662,92 @@ def cameras(eas):
     fpv.camera_component.set_editor_property("constrain_aspect_ratio", False)
 
 
+def detail_material(path, color, roughness, metallic, water=False):
+    fresh(path)
+    pkg, name = path.rsplit("/", 1)
+    mat = AT.create_asset(name, pkg, unreal.Material, unreal.MaterialFactoryNew())
+    color_node = _expr(mat, unreal.MaterialExpressionConstant3Vector, -400, 0)
+    color_node.set_editor_property("constant", unreal.LinearColor(*color, 1))
+    MEL.connect_material_property(color_node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for prop, value, y in ((unreal.MaterialProperty.MP_ROUGHNESS, roughness, 140),
+                           (unreal.MaterialProperty.MP_METALLIC, metallic, 280)):
+        node = _expr(mat, unreal.MaterialExpressionConstant, -400, y)
+        node.set_editor_property("r", value)
+        MEL.connect_material_property(node, "", prop)
+    if water:
+        # Two crossing travelling waves feed tangent-space normal XY; the water
+        # is a rendered surface, with no buoyancy or fluid dynamics claim.
+        wp = _expr(mat, unreal.MaterialExpressionWorldPosition, -1100, 500)
+        clock = _expr(mat, unreal.MaterialExpressionTime, -1100, 750)
+        waves = []
+        for index, component in enumerate(("r", "g")):
+            mask = _expr(mat, unreal.MaterialExpressionComponentMask, -950, 500+index*200)
+            mask.set_editor_property(component, True)
+            MEL.connect_material_expressions(wp, "", mask, "")
+            scale = _expr(mat, unreal.MaterialExpressionMultiply, -800, 500+index*200)
+            scale.set_editor_property("const_b", .008 if index == 0 else .011)
+            MEL.connect_material_expressions(mask, "", scale, "A")
+            add = _expr(mat, unreal.MaterialExpressionAdd, -650, 500+index*200)
+            MEL.connect_material_expressions(scale, "", add, "A")
+            MEL.connect_material_expressions(clock, "", add, "B")
+            wave = _expr(mat, unreal.MaterialExpressionSine, -500, 500+index*200)
+            MEL.connect_material_expressions(add, "", wave, "")
+            amp = _expr(mat, unreal.MaterialExpressionMultiply, -350, 500+index*200)
+            amp.set_editor_property("const_b", .12)
+            MEL.connect_material_expressions(wave, "", amp, "A")
+            waves.append(amp)
+        xy = _expr(mat, unreal.MaterialExpressionAppendVector, -150, 500)
+        for wave, pin in zip(waves, ("A", "B")):
+            MEL.connect_material_expressions(wave, "", xy, pin)
+        normal = _expr(mat, unreal.MaterialExpressionDeriveNormalZ, 0, 500)
+        MEL.connect_material_expressions(xy, "", normal, "")
+        MEL.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.recompile_material(mat)
+    save(path)
+    return mat
+
+
+def build_scenery(eas, manifest, wroot, mats):
+    detail = manifest.get("scenery")
+    if not detail:
+        raise RuntimeError("old scene manifest: regenerate with ue_build.py")
+    grouped = {}
+    for item in detail["boxes"]:
+        x,y,z = item["center"]
+        sx,sy,sz = item["size"]
+        angle = math.radians(item["yaw"])
+        ca,sa = math.cos(angle), math.sin(angle)
+        points = [(x+ca*a-sa*b, y+sa*a+ca*b) for a,b in
+                  ((-sx/2,-sy/2),(sx/2,-sy/2),(sx/2,sy/2),(-sx/2,sy/2))]
+        buf = grouped.setdefault(item["kind"], Buffers())
+        prism_buffers(buf, points, z-sz/2, z+sz/2, roof=True, floor=True)
+    for kind, buf in grouped.items():
+        color, rough, metal = detail["palette"][kind]
+        mat = detail_material(f"{wroot}/Materials/M_detail_{kind}", color, rough, metal, water=kind == "water")
+        mesh = save_mesh(to_dynamic_mesh(buf), f"{wroot}/Meshes/SM_detail_{kind}", mat,
+                         collision=kind not in ("water",), nanite=False)
+        spawn_mesh(eas, mesh, (0,0,0), f"Detail_{kind}", folder="World/Detail")
+    # The canopy is a set of individual leaf silhouettes with a two-sided material.
+    leaves = Buffers()
+    for a,b,c in detail["leaf_triangles"]:
+        u,v = [b[i]-a[i] for i in range(3)], [c[i]-a[i] for i in range(3)]
+        n = (u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+        length = math.sqrt(sum(t*t for t in n)) or 1
+        leaves.tri((a,b,c), tuple(t/length for t in n), ((0,0),(0,1),(1,1)), FLIP)
+    if "foliage" in mats:
+        mesh = save_mesh(to_dynamic_mesh(leaves), f"{wroot}/Meshes/SM_leaf_canopy", mats["foliage"])
+        for solid in manifest["solids"]:
+            if solid.get("material") != "foliage":
+                continue
+            x,y = solid["center"]
+            r,h = solid["radius_cm"], solid["top_cm"]-solid["base_cm"]
+            spawn_mesh(eas, mesh, (x,y,solid["base_cm"]), f"Leaves_{solid['name']}",
+                       scale=(r,r,h), folder="World/Vegetation")
+    REPORT["scenery"] = {"version": detail["version"], "style": detail["style"],
+                         "detail_objects": len(detail["boxes"]), "batches": len(grouped)}
+    step(f"{len(detail['boxes'])} architectural / streetscape details in {len(grouped)} batches")
+
+
 def build(manifest_path):
     m = json.load(open(manifest_path, encoding="utf-8"))
     world = m["world"]
@@ -653,11 +777,43 @@ def build(manifest_path):
     # ground
     g = m["ground"]
     e = g["half_size_cm"]
+    east_edge = 5000 if world == "coastal" else e
     b = Buffers()
-    b.quad((-e, -e, 0), (e, -e, 0), (e, e, 0), (-e, e, 0), (0, 0, 1),
+    b.quad((-e, -e, 0), (e, -e, 0), (e, east_edge, 0), (-e, east_edge, 0), (0, 0, 1),
            [(-e / 100, e / 100), (e / 100, e / 100), (e / 100, -e / 100), (-e / 100, -e / 100)], FLIP)
-    gm = save_mesh(to_dynamic_mesh(b), f"{wroot}/Meshes/SM_ground", mats[g["material"]])
+    gm = save_mesh(to_dynamic_mesh(b), f"{wroot}/Meshes/SM_ground", mats[g["material"]], collision=True)
     spawn_mesh(eas, gm, (0, 0, 0), "Ground", folder="World")
+    if m.get("terrain"):
+        t = m["terrain"]
+        heights, spacing = t["heights"], t["spacing"]
+        # Match the simulation's a-b-c / a-c-d diagonal exactly, then swap ENU axes.
+        # 16-row chunks keep collision meshes and culling bounded.
+        terrain_triangles = 0
+        for row in range(0,len(heights)-1,16):
+            bk = Buffers()
+            for j in range(row,min(row+16,len(heights)-1)):
+                for i in range(len(heights[0])-1):
+                    def point(dx,dy):
+                        return ((t["y0"]+(j+dy)*spacing)*100,
+                                (t["x0"]+(i+dx)*spacing)*100,heights[j+dy][i+dx]*100)
+                    a,b,c,d = point(0,0),point(1,0),point(1,1),point(0,1)
+                    grid = t["normals_enu"]
+                    def shade(dx,dy):
+                        nx,ny,nz = grid[j+dy][i+dx]
+                        return (ny,nx,nz)
+                    na,nb,nc,nd = shade(0,0),shade(1,0),shade(1,1),shade(0,1)
+                    for tri,ns in zip(((a,c,b),(a,d,c)),((na,nc,nb),(na,nd,nc))):
+                        if max(p[2] for p in tri) <= 0:
+                            continue  # avoid coplanar faces over the flat ground
+                        u,v = ([tri[1][k]-tri[0][k] for k in range(3)], [tri[2][k]-tri[0][k] for k in range(3)])
+                        n = (u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+                        length = math.sqrt(sum(q*q for q in n))
+                        bk.tri(tri,tuple(q/length for q in n),[(p[1]/100,p[0]/100) for p in tri],FLIP,normals=ns)
+                        terrain_triangles += 1
+            sm = save_mesh(to_dynamic_mesh(bk),f"{wroot}/Meshes/SM_terrain_{row}",mats[t["material"]],collision=True)
+            spawn_mesh(eas,sm,(0,0,0),f"Terrain_{row}",folder="World/Terrain")
+        REPORT["terrain_triangles"] = terrain_triangles
+        step(f"shared terrain: {terrain_triangles} triangles, {spacing} metre samples")
     # flat surfaces grouped by material
     by_kind = {}
     for s in m["surfaces"]:
@@ -692,7 +848,7 @@ def build(manifest_path):
             for s in items[chunk_i:chunk_i + 8]:
                 prism_buffers(bk, s["points"], s["base_cm"], s["top_cm"], roof=True, floor=s["base_cm"] > 0)
                 count += 1
-            sm = save_mesh(to_dynamic_mesh(bk), f"{wroot}/Meshes/SM_{kind}_{chunk_i // 8}", mats[kind])
+            sm = save_mesh(to_dynamic_mesh(bk), f"{wroot}/Meshes/SM_{kind}_{chunk_i // 8}", mats[kind], collision=True)
             spawn_mesh(eas, sm, (0, 0, 0), f"{kind}_{chunk_i // 8}", folder="World/Structures")
     unit_cyl = {}
     for s in cyls:
@@ -707,11 +863,14 @@ def build(manifest_path):
             scale = (r, r, h)                      # unit crown: radius 0.92, height 0.92 -> inside the cylinder
         else:
             scale = (r, r, h)
-        spawn_mesh(eas, unit_cyl[key], (cx, cy, s["base_cm"]), s["name"], scale=scale,
-                   folder="World/Vegetation" if kind in ("foliage", "trunk") else "World/Structures")
+        actor = spawn_mesh(eas, unit_cyl[key], (cx, cy, s["base_cm"]), s["name"], scale=scale,
+                           folder="World/Vegetation" if kind in ("foliage", "trunk") else "World/Structures")
+        if shape == "crown":
+            actor.static_mesh_component.set_visibility(False, False)  # collision proxy only
         count += 1
     step(f"{count} solids placed")
-    guarded("lighting", lambda: lighting(eas, m))
+    build_scenery(eas, m, wroot, mats)
+    lighting(eas, m)
     step("lighting, atmosphere, clouds, fog, post-process")
     glb = m.get("drone_glb")
     if glb and os.path.exists(glb):
@@ -730,10 +889,20 @@ def build(manifest_path):
             disc = save_mesh(to_dynamic_mesh(disc_b), f"{ROOT}/Drone/SM_prop_disc", blur)
             build_drone(eas, meshes, m, prop, disc, blur)
             step(f"drone: {len(meshes)} imported parts + {len(m['rotors'])} rotors")
-        guarded("drone", drone)
+        drone()
     else:
-        REPORT["warnings"].append("drone glb missing: run tools/blender/build_tarot_model.py")
-    guarded("cameras", lambda: cameras(eas))
+        raise RuntimeError("drone glb missing: run tools/blender/build_tarot_model.py")
+    cameras(eas)
+    if world == "foothills":
+        import saarthi_world_editor
+        saarthi_world_editor.create_zone()
+        saarthi_world_editor.install()
+        saarthi_world_editor.focus()
+        # Export to the generated build folder only; preserve the user's saved scenario.
+        path = saarthi_world_editor.export_scenario(os.path.join(os.path.dirname(manifest_path),"scenario.json"))
+        REPORT["native_scenario"] = str(path)
+        REPORT["data_source"] = "ORIGINAL_OFFLINE_PROCEDURAL"
+        REPORT["flight_started"] = False
 
     def game_mode():
         ws = unreal.EditorLevelLibrary.get_editor_world().get_world_settings()

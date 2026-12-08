@@ -249,6 +249,57 @@ static void test_tick_bytes(void)
     CHECK(out[3] == FCW_ACTUATOR && out[FCW_HEADER_SIZE + FCW_ACTUATOR_SIZE + FCW_CRC_SIZE + 3] == FCW_HEALTH, "frame order");
 }
 
+static void test_gnss_input_validation(void)
+{
+    static fc_t fc;
+    fc_init(&fc);
+    fcw_actuator_t out;
+    fcw_health_t health;
+    float bias[4] = {0}, offset[3] = {0};
+    push_imus(&fc.frontend, 800000, bias, 0xF);
+    push_baros(&fc.frontend, 800000, offset);
+    fc_tick(&fc, 800000, &out, &health);
+    fcw_gnss_fix_t g = {0};
+    g.time_us = 900000;
+    g.lat_e7 = 284506430; g.lon_e7 = 775837983;
+    g.fix = 3; g.flags = FCW_GNSS_TRUSTED;
+    fc_on_gnss(&fc, &g);
+    push_imus(&fc.frontend, 1000000, bias, 0xF);
+    fc_tick(&fc, 1000000, &out, &health);
+    CHECK(fc.gps_ref_set && fc.last_gnss_sample_us == 900000, "fresh GNSS accepted");
+    uint64_t accepted = fc.last_gps_us;
+    for (int kind = 0; kind < 6; ++kind) {
+        fcw_gnss_fix_t bad = g;
+        bad.time_us = 1000000;
+        if (kind == 0) bad.time_us = 1;               /* stale */
+        if (kind == 1) bad.time_us = 2000000;         /* future */
+        if (kind == 2) bad.time_us = g.time_us;       /* replay */
+        if (kind == 3) bad.vel_ned[0] = NAN;
+        if (kind == 4) bad.lat_e7 = 1000000000;
+        if (kind == 5) bad.flags = 0;
+        fc_on_gnss(&fc, &bad);
+        push_imus(&fc.frontend, 1100000 + (uint64_t)kind * 1000, bias, 0xF);
+        fc_tick(&fc, 1100000 + (uint64_t)kind * 1000, &out, &health);
+        CHECK(fc.last_gps_us == accepted, "rejected GNSS cannot refresh availability");
+        CHECK(isfinite(out.vel_ned[0]), "invalid GNSS cannot poison velocity");
+        CHECK(health.events & FCM_EV_GNSS_UNTRUSTED, "rejected GNSS is observable");
+    }
+    CHECK(fc.gnss_untrusted == 6, "all invalid fixes rejected");
+    g.time_us = 1190000;
+    fc_on_gnss(&fc, &g);
+    push_imus(&fc.frontend, 1200000, bias, 0xF);
+    fc_tick(&fc, 1200000, &out, &health);
+    CHECK(fc.last_gnss_sample_us == g.time_us, "fresh recovery fix accepted");
+    fc_tick(&fc, 10000000, &out, &health);
+    CHECK(!(out.status & FCW_STATUS_GPS_OK), "GPS expires during outage");
+    push_imus(&fc.frontend, 10001000, bias, 0xF);
+    push_baros(&fc.frontend, 10001000, offset);
+    fcw_odometry_t o = {10001000, 3, 90, 0, {0, 0, 0}, {0, 0, 0}, 0.1f, 0.1f};
+    fc_on_odometry(&fc, &o);
+    fc_tick(&fc, 10001000, &out, &health);
+    CHECK(health.nav_source == 2 && (out.status & FCW_STATUS_ODOM_OK), "fresh odometry remains usable during GPS outage");
+}
+
 int main(void)
 {
     test_imu_voting();
@@ -261,6 +312,7 @@ int main(void)
     test_odometry_gating();
     test_odometry_gate();
     test_tick_bytes();
+    test_gnss_input_validation();
     if (failures) { printf("FCM_TESTS_FAIL %d\n", failures); return 1; }
     printf("FCM_TESTS_PASS\n");
     return 0;

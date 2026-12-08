@@ -94,6 +94,17 @@ int fcw_odometry_unpack(const uint8_t *p, size_t n, fcw_odometry_t *v)
     return 1;
 }
 
+int fcw_gnss_fix_unpack(const uint8_t *p, size_t n, fcw_gnss_fix_t *v)
+{
+    if (n != FCW_GNSS_FIX_SIZE) return 0;
+    v->time_us = get_u64(p);
+    v->lat_e7 = (int32_t)get_u32(p + 8); v->lon_e7 = (int32_t)get_u32(p + 12);
+    v->alt_m = get_f32(p + 16);
+    for (int i = 0; i < 3; ++i) v->vel_ned[i] = get_f32(p + 20 + 4 * i);
+    v->fix = p[32]; v->flags = p[33];
+    return 1;
+}
+
 void fcw_health_pack(const fcw_health_t *v, uint8_t *o)
 {
     memset(o, 0, FCW_HEALTH_SIZE);

@@ -14,7 +14,9 @@ import struct
 from saarthi.fcsim.firmware import InProcessFirmware, LinkError
 from saarthi.fcsim.wire import ACTUATOR, COMMAND, ActuatorFrame, CommandFrame, StreamDecoder, encode
 
-IMU_SAMPLE, BARO_SAMPLE, MAG_SAMPLE, ODOMETRY, TICK, HEALTH = 0x03, 0x04, 0x05, 0x06, 0x07, 0x11
+IMU_SAMPLE, BARO_SAMPLE, MAG_SAMPLE, ODOMETRY, TICK, GNSS_FIX, HEALTH = 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x11
+_GNSS = struct.Struct("<Qiif3fBBxx")
+assert _GNSS.size == 36
 _IMU = struct.Struct("<QBBxx3f3ff")
 _BARO = struct.Struct("<QBBxxff")
 _MAG = struct.Struct("<QBBxx3f")
@@ -25,7 +27,8 @@ assert (_IMU.size, _BARO.size, _MAG.size, _ODOM.size, _HEALTH.size) == (40, 20, 
 
 HEALTH_NAMES = {0: "OK", 1: "NOT_PRESENT", 2: "STALE", 3: "RANGE", 4: "INCONSISTENT", 5: "FROZEN"}
 EVENT_BITS = {0x0001: "IMU_REJECTED", 0x0002: "IMU_NONE", 0x0004: "IMU_NO_MAJORITY", 0x0010: "BARO_REJECTED",
-              0x0020: "BARO_NONE", 0x0100: "MAG_REJECTED", 0x1000: "ODOM_RESET", 0x2000: "ODOM_REJECTED"}
+              0x0020: "BARO_NONE", 0x0100: "MAG_REJECTED", 0x1000: "ODOM_RESET", 0x2000: "ODOM_REJECTED",
+              0x4000: "GNSS_UNTRUSTED"}
 NAV_SOURCES = {0: "NONE", 1: "GPS", 2: "ODOMETRY"}
 
 
@@ -45,6 +48,22 @@ class Odometry:
         flags = (1 if self.pos_valid else 0) | (2 if self.vel_valid else 0)
         return _ODOM.pack(self.time_us, flags, max(0, min(100, int(self.quality))), self.reset_counter & 0xFFFF,
                           *self.pos_ned, *self.vel_ned, self.pos_sigma_m, self.vel_sigma_mps)
+
+
+@dataclass
+class GnssFix:
+    """Position/velocity fix handed to the firmware, with the integrity monitor's verdict."""
+    time_us: int
+    lat_deg: float
+    lon_deg: float
+    alt_m: float
+    vel_ned: tuple
+    fix: int = 3
+    trusted: bool = True
+
+    def pack(self) -> bytes:
+        return _GNSS.pack(self.time_us, round(self.lat_deg * 1e7), round(self.lon_deg * 1e7), self.alt_m,
+                          *self.vel_ned, self.fix, 1 if self.trusted else 0)
 
 
 @dataclass
@@ -97,12 +116,14 @@ class MultiSensorFirmware:
         return out
 
     def tick(self, now_us: int, imu=(), baro=(), mag=(), odometry: Odometry | None = None,
-             command: CommandFrame | None = None) -> tuple[ActuatorFrame, Health]:
+             command: CommandFrame | None = None, gnss: GnssFix | None = None) -> tuple[ActuatorFrame, Health]:
         parts = [self._frame(IMU_SAMPLE, pack_imu(s)) for s in imu]
         parts += [self._frame(BARO_SAMPLE, pack_baro(s)) for s in baro]
         parts += [self._frame(MAG_SAMPLE, pack_mag(s)) for s in mag]
         if odometry is not None:
             parts.append(self._frame(ODOMETRY, odometry.pack()))
+        if gnss is not None:
+            parts.append(self._frame(GNSS_FIX, gnss.pack()))
         if command is not None:
             parts.append(self._frame(COMMAND, command.pack()))
         parts.append(self._frame(TICK, _TICK.pack(now_us)))

@@ -1,0 +1,32 @@
+# Vortex ring state demonstration (no GPU needed). GNSS-aided POS_HOLD climb to ~40 m, then a manual
+# STABILIZE throttle chop to 0.22 for 2.5 s: the aircraft sinks at > 5 m/s, about one hover induced velocity,
+# into its own wake. With fidelity `realistic` the plant logs `vortex_ring_state`, rotor thrust loses ~25 %
+# of its momentum-theory value with independent per-rotor fluctuation (attitude wobble), and POS_HOLD
+# (descent limited to 1.2 m/s, below the 1.35 m/s VRS onset) arrests the sink, recovers and lands at home.
+# The firmware's managed descent limits keep normal flight out of VRS; only the manual chop gets there.
+# Compare with the validated plant:  scripts\fidelity_compare.py configs\sim\scenarios\vrs_throttle_chop.yaml
+name: vrs_throttle_chop
+world: test_range
+seed: 1
+duration_s: 75
+environment: calm
+navigation: none
+fidelity: realistic
+start_ned: [-120.0, 0.0, 0.0]
+gnss:
+  schema: saarthi.gnss.v1
+  origin: {latitude_deg: 28.4506430, longitude_deg: 77.5837983, altitude_m: 0.0}
+  receiver: {rate_hz: 10.0, latency_s: 0.08, acquisition_s: 1.0, recovery_s: 2.0,
+             position_sigma_m: 0.6, velocity_sigma_mps: 0.08}
+  denied: []
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 2.0, throttle: 1.0}
+  - {at: 3.0, mode: POS_HOLD}
+  - {at: 22.0, throttle: 0.5}
+  - {at: 25.0, mode: STABILIZE, throttle: 0.22}
+  - {at: 27.5, mode: POS_HOLD, throttle: 0.5}
+  - {at: 31.0, throttle: 0.0}     # managed descent at VZ_DN_MAX 1.2 m/s (~0.22 v_h): must stay out of VRS
+  - {at: 57.0, mode: LAND}
+expect:
+  final_mode: LAND

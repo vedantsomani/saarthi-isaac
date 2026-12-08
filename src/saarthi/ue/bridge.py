@@ -1,12 +1,12 @@
-"""Unreal view bridge: runs the authoritative simulation in real time and streams state to Unreal.
+"""Unreal bridge with selectable Chaos and reference-core physics ownership.
 
-    Simulation (SimHost: fc.c + fcm.c SITL, 8 sensors, G474 model, parachute, companion VO on the
-    deterministic headless nav camera, VAJRA)  --UDP JSON 127.0.0.1:47801-->  Unreal (draw only)
-    Unreal (keyboard/gamepad state)            --UDP JSON 127.0.0.1:47802-->  bridge (pilot input)
+    Host (firmware, sensors, forces) --UDP 47801--> Unreal (Chaos or reference view)
+    Unreal (inputs, Chaos state)    --UDP 47802--> host
 
-Unreal never integrates the vehicle and nothing Unreal renders reaches the navigation stack.
-Timing: the host accumulator advances whole 1 kHz plant steps against wall time exactly as in
-the Qt GUI; state goes out at 120 Hz, the HUD text at 10 Hz.
+Chaos mode sends forces and receives authoritative rigid-body state; the original
+core mode sends poses for display. Visual odometry retains its Panda3D proxy scene.
+The host control ticks are 1 kHz with frame-sampled measurements in Chaos mode.
+Commands are sent at up to 120 Hz; HUD text at 10 Hz.
 """
 from __future__ import annotations
 
@@ -16,12 +16,14 @@ import json
 import math
 import socket
 import time
+from pathlib import Path
 
 from saarthi.app.host import SessionConfig, SimHost
 
 from saarthi.simcore.frames import q_to_euler
 
 from .convert import ned_to_ue_cm, q_frd_ned_to_ue
+from .mission_automaton import MissionAutomaton
 from .solar import IST, sun_position
 
 STATE_PORT = 47801
@@ -56,6 +58,8 @@ class PilotInput:
         self.pad = (0.0, 0.0, 0.0, 0.0)
         self.demo_t0: float | None = None
         self.demo_home = (0.0, 0.0)
+        self.demo_centre = (0.0, 1.0)
+        self.demo_radius = 10.0
         self.messages: list[str] = []
 
     def takeoff(self) -> None:
@@ -66,8 +70,14 @@ class PilotInput:
         self.takeoff_pending = True
         self.takeoff_until = 0.0
 
+    mission: MissionAutomaton | None = None
+
     def press(self, key: str) -> None:
         h = self.host
+        if self.mission is not None:
+            self.mission.keys.append(key)
+            if key == "L" and self.mission.wants_l():
+                return  # L ends the mission: the automaton returns home, then lands
         if key == "Enter":
             h.arm()
         elif key == "BackSpace":
@@ -96,10 +106,60 @@ class PilotInput:
         if a is None or not a.armed:
             self.messages.append("demo route needs an armed, airborne aircraft (press T first)")
             return
+        home = (a.pos_ned[0], a.pos_ned[1])
+        alt = min(a.pos_ned[2], -5.0)
+        # Stay at the current height: the companion's visual odometry needs the downward rangefinder (8 m
+        # class) for scale, so climbing over an obstacle would trade a collision risk for a navigation loss
+        # (measured: 43 m estimate error at 10 m AGL on the test range). Try the four circle directions.
+        blocked, chosen = [], None
+        for radius in (10.0, 7.5, 5.0, 4.0):
+            for label, centre in (("east", (0.0, 1.0)), ("south", (-1.0, 0.0)), ("west", (0.0, -1.0)), ("north", (1.0, 0.0))):
+                hit = self.route_clearance(home, alt, centre, radius)
+                if hit is None:
+                    chosen = (radius, label, centre)
+                    break
+                blocked.append(hit)
+            if chosen:
+                break
+        if chosen is None:
+            self.messages.append(f"circle demo refused: no circle of 4-10 m radius keeps {self.ROUTE_MARGIN_M:.0f} m "
+                                 f"clearance at {-alt:.0f} m ({blocked[0]}); move and press O again")
+            return
+        radius, label, centre = chosen
+        if blocked:
+            self.messages.append(f"circle demo: {blocked[0]} is within {self.ROUTE_MARGIN_M:.0f} m of the default route; "
+                                 f"flying a {2 * radius:.0f} m circle centred to the {label} instead")
+        if -alt > self.RANGEFINDER_M - 1.0:
+            self.messages.append(f"warning: {-alt:.0f} m is at the limit of the {self.RANGEFINDER_M:.0f} m rangefinder; "
+                                 "visual odometry degrades above it")
         self.demo_t0 = self.host.sim.t
-        self.demo_home = (a.pos_ned[0], a.pos_ned[1])
-        self.demo_alt = min(a.pos_ned[2], -5.0)
+        self.demo_home, self.demo_alt, self.demo_centre, self.demo_radius = home, alt, centre, radius
         self.host.set_mode("OFFBOARD")
+
+    ROUTE_MARGIN_M = 3.0
+    RANGEFINDER_M = 8.0
+
+    @staticmethod
+    def circle_point(home, centre, phase: float, radius: float = 10.0) -> tuple[float, float]:
+        """Point on the demo circle through `home`, centred `radius` away along `centre` (n, e)."""
+        cn, ce = centre
+        tn, te = ce, -cn                       # tangent at the start point
+        return (home[0] + radius * (math.sin(phase) * tn + (1.0 - math.cos(phase)) * cn),
+                home[1] + radius * (math.sin(phase) * te + (1.0 - math.cos(phase)) * ce))
+
+    def route_clearance(self, home, alt_d, centre=(0.0, 1.0), radius: float = 10.0) -> str | None:
+        """Name of the first obstacle within ROUTE_MARGIN_M of the demo circle, else None.
+        Operator-side planning on the known map (estimate frame -> world via the take-off point)."""
+        s = self.host.sim.config.start_ned
+        world = self.host.world
+        for k in range(72):
+            pn, pe = self.circle_point(home, centre, 2 * math.pi * k / 72, radius)
+            n, e, d = pn + s[0], pe + s[1], alt_d + s[2]
+            if world.sphere_contact((n, e, d), self.ROUTE_MARGIN_M) is not None:
+                near = min((o for o in world._near(e, n)), default=None,
+                           key=lambda o: math.hypot((o.bbox[0] + o.bbox[2]) / 2 - e, (o.bbox[1] + o.bbox[3]) / 2 - n))
+                return near.name if near is not None else "an obstacle"
+        return None
 
     def apply(self) -> None:
         h, p = self.host, self.host.pilot
@@ -107,8 +167,9 @@ class PilotInput:
         armed = bool(a and a.armed)
         if self.demo_t0 is not None:
             w, fly = 0.1, h.sim.t - self.demo_t0
-            p.sp_ned = (self.demo_home[0] + 10.0 * math.sin(w * fly), self.demo_home[1] + 10.0 * (1.0 - math.cos(w * fly)),
-                        self.demo_alt)
+            # constant ~1 m/s ground speed whatever the radius
+            pn, pe = self.circle_point(self.demo_home, self.demo_centre, w * fly * 10.0 / self.demo_radius, self.demo_radius)
+            p.sp_ned = (pn, pe, self.demo_alt)
             p.sp_yaw, p.throttle, p.roll, p.pitch, p.yaw = 0.0, 0.5, 0.0, 0.0, 0.0
             return
         if any(abs(v) > 0.08 for v in self.pad):
@@ -143,10 +204,20 @@ class PilotInput:
 
 class UeBridge:
     def __init__(self, cfg: SessionConfig, view: ViewSettings, *, state_port: int = STATE_PORT,
-                 input_port: int = INPUT_PORT, host: SimHost | None = None) -> None:
+                 input_port: int = INPUT_PORT, host: SimHost | None = None, physics: str = "core") -> None:
+        if physics not in ("core", "chaos"):
+            raise ValueError("physics must be core or chaos")
         self.cfg, self.view = cfg, view
         self.host = host or SimHost(cfg)
+        self.physics = physics
+        self.physics_epoch = 0
+        self._physics_sim = None
+        self._physics_processed_time = None
+        self._sync_physics_vehicle()
         self.input = PilotInput(self.host)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        self.mission = MissionAutomaton(Path(__file__).resolve().parents[3] / "logs" / "ue" / f"automaton_{stamp}")
+        self.input.mission = self.mission
         self.tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.rx.bind(("127.0.0.1", input_port))
@@ -157,6 +228,21 @@ class UeBridge:
         self.sun = sun_position(view.when if view.when.tzinfo else view.when.replace(tzinfo=IST))
         self.view_stats: dict = {}
         self.observer_ned = self.pick_observer()
+
+    def _sync_physics_vehicle(self) -> None:
+        """Install a force-only vehicle once per session/reset, never during a flight."""
+        if self.physics != "chaos" or self._physics_sim is self.host.sim:
+            return
+        from .chaos import ChaosVehicle
+        sim = self.host.sim
+        old = sim.vehicle
+        sim.vehicle = ChaosVehicle(old.p, sim.env, world=sim.world,
+                                   position_ned=sim.config.start_ned, yaw=sim.config.start_yaw,
+                                   soc=sim.config.battery_soc, fidelity=sim.fidelity, seed=sim.config.seed,
+                                   ambient_c=sim.config.ambient_c)
+        self._physics_sim = sim
+        self._physics_processed_time = None
+        self.physics_epoch += 1
 
     def pick_observer(self) -> tuple[float, float, float]:
         """Ground-observer camera spot near the take-off point: eye height 1.7 m, >= 3 m from every obstacle
@@ -173,6 +259,7 @@ class UeBridge:
 
     # ------------------------------------------------------------------ input
     def poll_input(self) -> None:
+        self._sync_physics_vehicle()
         while True:
             try:
                 data, _ = self.rx.recvfrom(65536)
@@ -182,6 +269,8 @@ class UeBridge:
                 msg = json.loads(data)
             except ValueError:
                 continue
+            if not isinstance(msg, dict):
+                continue
             self.last_input_wall = time.perf_counter()
             self.input.held = set(msg.get("held", ()))
             pad = msg.get("pad")
@@ -189,6 +278,11 @@ class UeBridge:
                 self.input.pad = tuple(float(v) for v in pad)
             for key in msg.get("pressed", ()):
                 self.input.press(key)
+            self._sync_physics_vehicle()
+            packet = msg.get("physics")
+            if (self.physics == "chaos" and isinstance(packet, dict)
+                    and packet.get("epoch") == self.physics_epoch):
+                self.host.sim.vehicle.accept_feedback(packet)
             if "stats" in msg:
                 self.view_stats = msg["stats"]
 
@@ -222,6 +316,15 @@ class UeBridge:
             "weather": WEATHER_VISUAL[self.view.weather],
         }
         self.seq += 1
+        if sim.gnss:
+            msg["gnss"] = sim.gnss.status()
+            msg["denied_spheres"] = [
+                {"name": z.name, "center": ned_to_ue_cm(tuple(p + o for p, o in
+                    zip(sim.gnss.frame.geo_to_ned(z.center), sim.gnss.origin_ned))),
+                 "radius_cm": z.radius_m * 100}
+                for z in sim.gnss.config.denied]
+        if self.physics == "chaos":
+            msg["physics"] = v.physics_command(self.physics_epoch, h.paused)
         return msg
 
     def hud(self) -> str:
@@ -232,7 +335,8 @@ class UeBridge:
         pos = v.s.pos
         agl = v.ground_down(pos[0], pos[1], pos[2]) - pos[2] if hasattr(v, "ground_down") else -pos[2]
         spd = math.hypot(v.s.vel[0], v.s.vel[1])
-        lines = [f"SAARTHI SIM  t={sim.t:7.1f} s  RTF {h.real_time_factor:4.2f}{'  [PAUSED]' if h.paused else ''}",
+        lines = [f"SAARTHI | {'UNREAL CHAOS' if self.physics == 'chaos' else 'REFERENCE CORE'}  "
+                 f"t={sim.t:7.1f} s  RTF {h.real_time_factor:4.2f}{'  [PAUSED]' if h.paused else ''}",
                  f"{'ARMED' if a and a.armed else 'DISARMED'}  mode {a.mode_name if a else '-'}  "
                  f"AGL {agl:5.1f} m  GS {spd:4.1f} m/s  Vz {-v.s.vel[2]:+4.1f} m/s",
                  f"battery {v.battery.voltage:5.2f} V  SOC {100 * v.battery.soc:3.0f} %",
@@ -246,6 +350,9 @@ class UeBridge:
         if sim.health is not None:
             hl = sim.health
             lines.append(f"sensors IMU {hl.imu} BARO {hl.baro} MAG {hl.mag}")
+        if sim.gnss:
+            status = sim.gnss.status()
+            lines.append(f"GPS receiver {status['state']}  denied regions: {', '.join(status['regions']) or 'none'}")
         w = sim.env.wind_ned()
         lines.append(f"wind {math.hypot(w[0], w[1]):4.1f} m/s from {(math.degrees(math.atan2(-w[1], -w[0])) % 360):3.0f} deg  "
                      f"sun az {self.sun[0]:3.0f} el {self.sun[1]:3.0f} deg  weather {self.view.weather}")
@@ -254,8 +361,9 @@ class UeBridge:
         lines.append(f"VAJRA {h.vajra_status.get('state')}  output stage {'G474 model' if h.stage else 'pass-through'}")
         for m in self.input.messages[-3:]:
             lines.append(f"> {m}")
+        lines += self.mission.hud_lines()
         lines.append("T takeoff  L land  1-5 modes  O circle demo  W/S throttle  arrows roll/pitch  A/D yaw  "
-                     "C camera  G parachute  F1-F8 faults  R reset  P pause  Esc quit")
+                     "C camera  G parachute  F1-F8 faults  R reset  P pause  Esc quit  (L in NAVIGATE = mission_complete)")
         return "\n".join(lines)
 
     # ------------------------------------------------------------------ loop
@@ -269,7 +377,8 @@ class UeBridge:
                 break
             self.poll_input()
             self.input.apply()
-            self.host.advance(now - last)
+            self.advance_physics(now - last)
+            self.mission.update(self)
             last = now
             if now >= next_state:
                 next_state = now + 1 / 120
@@ -282,7 +391,23 @@ class UeBridge:
                 on_tick(self)
             time.sleep(0.0005)
 
+    def advance_physics(self, wall_dt: float) -> int:
+        if self.physics == "core":
+            return self.host.advance(wall_dt)
+        self._sync_physics_vehicle()
+        stamp = self.host.sim.vehicle.feedback_time
+        if stamp is None:
+            return 0
+        previous = self._physics_processed_time
+        self._physics_processed_time = stamp
+        if previous is None or stamp <= previous:
+            return 0
+        # Measurements are held between Unreal frames; this is sampled feedback,
+        # not an assertion that Chaos or the nav camera runs at 1 kHz.
+        return self.host.advance(stamp - previous)
+
     def close(self) -> None:
+        self.mission.close()
         self.tx.close()
         self.rx.close()
         self.host.sim.close()

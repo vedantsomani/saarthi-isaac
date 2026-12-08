@@ -53,11 +53,40 @@ battery:
   ocv_curve: [[0.0, 3.27], [0.05, 3.50], [0.10, 3.61], [0.20, 3.69], [0.30, 3.74], [0.40, 3.78],
               [0.50, 3.82], [0.60, 3.87], [0.70, 3.93], [0.80, 4.01], [0.90, 4.09], [1.00, 4.20]]
   cutoff_cell_v: 3.3
+  # Lumped thermal model, used only by the `battery_thermal` fidelity model (docs/sim/FIDELITY.md).
+  thermal:
+    mass_kg: {value: 1.35, status: PROVISIONAL, source: "6S 10Ah pack mass (see mass budget)"}
+    specific_heat_j_per_kg_k: {value: 1000.0, status: PROVISIONAL, source: "LiPo pouch cells, literature 900-1100"}
+    cooling_w_per_k: {value: 1.6, status: PROVISIONAL, source: "h ~20 W/m^2K in propwash x ~0.08 m^2 exposed area"}
+    resistance_ref_c: 25.0
+    resistance_temp_coeff_per_c: {value: 0.022, status: PROVISIONAL, source: "DC resistance ~1.7x at 0 C, ~0.65x at 45 C (generic LiPo)"}
+    warn_c: 60.0
+    max_c: 70.0
 aero:
   linear_drag_body: {value: [0.35, 0.35, 0.60], status: PROVISIONAL, unit: "N/(m/s)", source: "rotor (induced) drag, body axes"}
   quadratic_drag_body: {value: [0.12, 0.12, 0.25], status: PROVISIONAL, unit: "N/(m/s)^2", source: "frame + battery parasite drag"}
   rotational_drag: {value: [0.010, 0.010, 0.015], status: PROVISIONAL, unit: "N m/(rad/s)"}
   ground_effect: {model: cheeseman_bennett, max_gain: 1.25, valid_min_height_over_radius: 0.5}
+# Rotor aerodynamics used only by the `rotor_inflow` / `rotor_drag` / `vortex_ring` fidelity models
+# (src/saarthi/simcore/rotor_aero.py, docs/sim/FIDELITY.md). C_T0 and C_Q0 come from the k_T / k_Q
+# above; blade pitch is derived so that static hover reproduces k_T exactly.
+rotor_aero:
+  blade_solidity: {value: 0.10, status: PROVISIONAL, source: "2 blades x ~30 mm mean chord / (pi x 0.19 m)"}
+  lift_curve_slope_per_rad: {value: 5.7, status: PROVISIONAL, source: "thin-aerofoil 2 pi less 3-D/low-Re losses"}
+  induced_power_factor: {value: 1.15, status: PROVISIONAL, source: "kappa, typical rotor value (Leishman)"}
+  # Omitted -> derived so that the H-force at hover rotor speed equals linear_drag_body x/y (0.35 N/(m/s)).
+  # rotor_drag_coefficient: {value: 2.46e-4, unit: "N/((m/s)(rad/s))"}
+  max_thrust_ratio: 1.8
+  # Below this (half the armed idle) the rotor is spinning up/down on the ground and makes ~0.2 N:
+  # inflow ratios normalised by its tiny induced velocity are meaningless, so the static law is used.
+  min_omega_radps: 60.0
+  vortex_ring:   # empirical; band and magnitudes are PROVISIONAL engineering values, not measured
+    onset_descent_over_vh: 0.25     # descent rate / hover induced velocity where VRS effects begin
+    exit_descent_over_vh: 1.8       # ... and where the windmill-brake state takes over
+    inplane_scale_over_vh: 0.7      # edgewise speed that blows the ring away (1/e of severity)
+    mean_thrust_loss: 0.25
+    thrust_fluctuation_sigma: 0.12
+    fluctuation_tau_s: 0.2
 contact:
   # Landing-gear skid contact points (FRD, metres from COM) and penalty contact.
   points: [[0.16, 0.20, 0.24], [0.16, -0.20, 0.24], [-0.16, 0.20, 0.24], [-0.16, -0.20, 0.24]]

@@ -19,7 +19,9 @@ COLUMNS = ["t", "truth_n", "truth_e", "truth_d", "truth_vn", "truth_ve", "truth_
            "est_roll", "est_pitch", "est_yaw", "motor0", "motor1", "motor2", "motor3", "rotor0", "rotor1", "rotor2",
            "rotor3", "esc_armed", "fc_armed", "mode", "status", "imu_health", "baro_health", "mag_health", "imu_used",
            "baro_used", "nav_source", "batt_v", "batt_a", "batt_soc", "wind_n", "wind_e", "wind_d", "odom_n", "odom_e",
-           "odom_quality", "contact_n"]
+           "odom_quality", "contact_n", "gnss_state", "gnss_fix_age_s",
+           # Fidelity-model outputs (NaN / 1.0 / 0.0 when the model is off in the selected profile).
+           "batt_temp_c", "thrust_ratio_mean", "vrs_severity"]
 
 
 class Recorder:
@@ -71,6 +73,11 @@ class Recorder:
             h.baro_used_mask, h.nav_source, v.battery.voltage, v.battery.current, v.battery.soc, *wind,
             odo.pos_ned[0] if odo else math.nan, odo.pos_ned[1] if odo else math.nan, odo.quality if odo else 0,
             v.contact_force,
+            {"ACQUIRING": 0, "AVAILABLE": 1, "DENIED": 2, "RECOVERING": 3}.get(sim.gnss.state, -1) if sim.gnss else -1,
+            (sim.time_us - sim.last_gnss.time_us) * 1e-6 if sim.last_gnss else math.nan,
+            v.battery.temperature_c if v.battery.thermal else math.nan,
+            sum(v.thrust_ratio) / 4.0,
+            v.aero.vrs_max if v.aero is not None else 0.0,
         ])
         self.total_rows += 1
         if len(self.rows) >= self.spill_rows:

@@ -83,14 +83,19 @@ def _ecef(point: GeoPoint) -> tuple[float, float, float]:
 
 
 def _geodetic(x: float, y: float, z: float) -> GeoPoint:
+    if not all(math.isfinite(v) for v in (x, y, z)) or math.hypot(x, y, z) < 1.0:
+        raise ValueError("ECEF point must be finite and outside Earth's centre")
     longitude = math.atan2(y, x)
     horizontal = math.hypot(x, y)
+    if horizontal < 1e-8:
+        return GeoPoint(math.copysign(90., z), 0., abs(z) - WGS84_A_M * math.sqrt(1 - WGS84_E2))
     latitude = math.atan2(z, horizontal * (1.0 - WGS84_E2))
     altitude = 0.0
     for _ in range(10):
         sin_lat = math.sin(latitude)
         radius = WGS84_A_M / math.sqrt(1.0 - WGS84_E2 * sin_lat * sin_lat)
-        altitude = horizontal / max(math.cos(latitude), 1e-15) - radius
+        altitude = (horizontal / math.cos(latitude) - radius if abs(math.cos(latitude)) > .5
+                    else z / math.sin(latitude) - radius * (1 - WGS84_E2))
         next_latitude = math.atan2(z, horizontal * (1.0 - WGS84_E2 * radius / (radius + altitude)))
         if abs(next_latitude - latitude) < 1e-14:
             latitude = next_latitude

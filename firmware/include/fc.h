@@ -103,6 +103,11 @@ typedef struct {
     uint16_t odom_reset;
     v3 odom_offset;
     uint32_t odom_rejected, odom_reject_run;
+    /* GNSS fix gated by an integrity verdict (NEW 2026-11-16): fused only while trusted */
+    fcw_gnss_fix_t gnss;
+    int gnss_new;
+    uint32_t gnss_untrusted;
+    uint64_t last_gnss_sample_us;
     /* multi-sensor front end (NEW 2026-11-16, fcm.h) */
     fcm_t frontend;
     /* link */
@@ -124,6 +129,7 @@ void fc_step(fc_t *fc, const fcw_sensor_t *sensor, fcw_actuator_t *out);
 /* Multi-sensor path (NEW): push per-instance samples into fc->frontend with fcm_push_*,
  * optional odometry with fc_on_odometry, then fc_tick runs fusion + one fc_step. */
 void fc_on_odometry(fc_t *fc, const fcw_odometry_t *odom);
+void fc_on_gnss(fc_t *fc, const fcw_gnss_fix_t *fix);
 void fc_tick(fc_t *fc, uint64_t now_us, fcw_actuator_t *out, fcw_health_t *health);
 
 /* Byte-stream API (SITL, HIL over USB/UART): feeds bytes through the parser and

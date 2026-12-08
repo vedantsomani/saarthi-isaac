@@ -530,6 +530,10 @@ def _run_smoke(world: PrahariWorld, vehicle: CrazyflieVehicle, output_dir: Path)
     return 0 if payload["finite_state"] and payload["upright"] else 2
 
 
+class KitWindowClosed(RuntimeError):
+    """The Kit application was asked to exit while the mission was still running."""
+
+
 _completed_run_id: str | None = None
 _completed_output_dir: Path | None = None
 
@@ -1149,6 +1153,11 @@ def main() -> int:
                     f"timeline_stopped={timeline.is_stopped()} app_running={simulation_app.is_running()}",
                     flush=True,
                 )
+                if not simulation_app.is_running():
+                    raise KitWindowClosed(
+                        f"Kit was closed at sim t={sim_time:.2f}s ({fsm.state.value}); "
+                        "mission incomplete. Leave the Kit window open until the run finishes."
+                    )
                 raise
             sim_time += world.dt
             if final_display_until_s is not None and sim_time >= final_display_until_s:
@@ -1298,6 +1307,9 @@ try:
                     },
                 })
         _atomic_json(Path(receipt_path), receipt)
+except KitWindowClosed as error:
+    print(f"[ABORT] {error}", flush=True)
+    exit_code = 4
 except BaseException:
     # Kit's fast shutdown can terminate the interpreter before Python prints an
     # unhandled exception. Emit it explicitly so launcher failures remain

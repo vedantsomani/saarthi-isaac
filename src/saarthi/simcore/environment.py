@@ -4,12 +4,20 @@ ISA troposphere (valid 0-11 km geopotential altitude). Wind = mean vector + firs
 Gauss-Markov gust per axis (a Dryden-like coloured-noise approximation: correct variance
 and correlation time, not the full Dryden spectral shape). Gust state is advanced on the
 plant step with the exact discrete update, from a seeded simulation RNG.
+
+With `WindConfig.turbulence = "dryden"` (the `dryden_turbulence` fidelity model) the gust is
+instead the MIL-F-8785C low-altitude Dryden field of `turbulence.py`: height-dependent scale
+lengths and horizontal intensity, second-order lateral/vertical spectra, advected at the
+aircraft's air-relative speed. Only the mean wind is then scaled by the shear law, because
+the Dryden intensities already depend on height.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
 import random
+
+from .turbulence import REF_HEIGHT_M, DrydenTurbulence
 
 G0 = 9.80665
 R_AIR = 287.05287
@@ -41,6 +49,8 @@ class WindConfig:
     reference_height_m: float | None = None
     shear_exponent: float = 0.0
     min_height_m: float = 0.5
+    # "gauss_markov" (validated baseline) or "dryden" (fidelity model, see turbulence.py).
+    turbulence: str = "gauss_markov"
 
 
 @dataclass
@@ -61,14 +71,20 @@ class Environment:
         self.gust = [0.0, 0.0, 0.0]
         self.pressure_disturbance = 0.0
         self.time = 0.0
+        self.dryden = None
+        w = config.wind
+        if w.turbulence not in ("gauss_markov", "dryden"):
+            raise ValueError(f"unknown turbulence model {w.turbulence!r}")
+        if w.turbulence == "dryden":
+            mean = math.hypot(w.mean_ned_mps[0], w.mean_ned_mps[1]) * self.shear_factor(REF_HEIGHT_M)
+            self.dryden = DrydenTurbulence.from_wind(w, self.rng, mean)
 
-    def step(self, dt: float) -> None:
-        w = self.config.wind
-        for i in range(3):
-            sigma, tau = w.gust_sigma_mps[i], w.gust_tau_s[i]
-            if sigma > 0 and tau > 0:
-                a = math.exp(-dt / tau)
-                self.gust[i] = a * self.gust[i] + sigma * math.sqrt(1 - a * a) * self.rng.gauss(0, 1)
+    def step(self, dt: float, height_m: float | None = None, vel_ned=None) -> None:
+        """Advance gusts and pressure. `height_m` (AGL) and `vel_ned` only matter for Dryden turbulence."""
+        if self.dryden is not None:
+            self._step_dryden(dt, height_m, vel_ned)
+        else:
+            self._step_gauss_markov(dt)
         c = self.config
         if c.pressure_disturbance_sigma_pa > 0:
             a = math.exp(-dt / c.pressure_disturbance_tau_s)
@@ -76,16 +92,42 @@ class Environment:
                                          + c.pressure_disturbance_sigma_pa * math.sqrt(1 - a * a) * self.rng.gauss(0, 1))
         self.time += dt
 
+    def _step_dryden(self, dt: float, height_m: float | None, vel_ned) -> None:
+        w = self.config.wind
+        h = REF_HEIGHT_M if height_m is None else height_m
+        k = self.shear_factor(h)
+        mn, me = w.mean_ned_mps[0] * k, w.mean_ned_mps[1] * k
+        v = (0.0, 0.0, 0.0) if vel_ned is None else vel_ned
+        airspeed = math.sqrt((v[0] - mn) ** 2 + (v[1] - me) ** 2 + (v[2] - w.mean_ned_mps[2]) ** 2)
+        direction = math.atan2(me, mn) if math.hypot(mn, me) > 0.5 else 0.0
+        self.gust = list(self.dryden.step(dt, h, airspeed, direction))
+
+    def _step_gauss_markov(self, dt: float) -> None:
+        w = self.config.wind
+        for i in range(3):
+            sigma, tau = w.gust_sigma_mps[i], w.gust_tau_s[i]
+            if sigma > 0 and tau > 0:
+                a = math.exp(-dt / tau)
+                self.gust[i] = a * self.gust[i] + sigma * math.sqrt(1 - a * a) * self.rng.gauss(0, 1)
+
     def wind_ned(self, t: float | None = None, height_m: float | None = None) -> tuple[float, float, float]:
         """Wind (NED, m/s). `height_m` (above local ground) only matters when shear is configured."""
         t = self.time if t is None else t
         w = self.config.wind
-        v = [w.mean_ned_mps[i] + self.gust[i] for i in range(3)]
+        dryden = self.dryden is not None
+        # Dryden: shear scales the mean (and scripted gusts) only; its intensity is already height-dependent.
+        v = [w.mean_ned_mps[i] + (0.0 if dryden else self.gust[i]) for i in range(3)]
         for start, duration, amplitude in w.discrete_gusts:
             if start <= t <= start + duration:
                 shape = 0.5 * (1 - math.cos(2 * math.pi * (t - start) / duration))
                 for i in range(3):
                     v[i] += amplitude[i] * shape
+        if dryden:
+            if w.reference_height_m is not None and height_m is not None:
+                k = self.shear_factor(height_m)
+                v[0] *= k
+                v[1] *= k
+            return (v[0] + self.gust[0], v[1] + self.gust[1], v[2] + self.gust[2])
         if w.reference_height_m is not None and height_m is not None:
             k = self.shear_factor(height_m)
             v[0] *= k

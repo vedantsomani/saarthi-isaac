@@ -15,12 +15,16 @@ only; frame rate cannot change control timing. Determinism scope: identical seed
 configuration, command sequence and firmware binary give bit-identical state traces on
 the same machine and Python build (tested).
 
+Physics fidelity (`SimConfig.fidelity`): "baseline" is the validated plant; "realistic" adds
+rotor inflow/drag, vortex ring state, Dryden turbulence, battery and sensor thermal models
+(fidelity.py). Every profile is seeded and deterministic.
+
 Ground truth (`Truth`) goes to sensors, the recorder and scoring only. The firmware link
 accepts only sensor samples, odometry and commands (audited in tests).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 from pathlib import Path
 import time
@@ -28,7 +32,9 @@ import time
 from saarthi.fcsim.wire import ARM_KEEP, MODE_STABILIZE, ActuatorFrame, CommandFrame
 
 from .environment import Environment, EnvironmentConfig
+from .fidelity import Fidelity
 from .fcw_multi import Health, MultiSensorFirmware, Odometry
+from .gnss import GnssConfig, GnssReceiver
 from .sensors import DEFAULT_SENSORS, Fault, FaultSet, SensorSuite, Truth
 from .vehicle import DEFAULT_AIRCRAFT, AircraftParams, ExternalLoad, Vehicle
 
@@ -47,6 +53,8 @@ class SimConfig:
     battery_soc: float = 1.0
     ambient_c: float = 25.0
     firmware_params: dict = field(default_factory=dict)
+    gnss: GnssConfig | None = None
+    fidelity: Fidelity | str | dict = "baseline"
 
 
 class PassThroughOutputs:
@@ -74,12 +82,18 @@ class Simulation:
         self.control_every = config.plant_rate_hz // config.control_rate_hz
         self.params = AircraftParams.load(config.aircraft)
         self.world = world
-        self.env = Environment(config.environment, seed=config.seed)
+        self.fidelity = fidelity = Fidelity.parse(config.fidelity)
+        env_config = config.environment
+        if fidelity.dryden_turbulence:   # copy: never mutate the caller's (possibly shared) preset
+            env_config = replace(env_config, wind=replace(env_config.wind, turbulence="dryden"))
+        self.env = Environment(env_config, seed=config.seed)
         self.vehicle = Vehicle(self.params, self.env, world=world, yaw=config.start_yaw,
-                               position_ned=config.start_ned, soc=config.battery_soc)
+                               position_ned=config.start_ned, soc=config.battery_soc, fidelity=fidelity,
+                               seed=config.seed, ambient_c=config.ambient_c)
         self.faults = FaultSet(config.faults)
         self.sensors = SensorSuite(config.sensors, seed=config.seed, plant_rate_hz=config.plant_rate_hz,
-                                   hover_omega=self.params.hover_omega, faults=self.faults)
+                                   hover_omega=self.params.hover_omega, faults=self.faults,
+                                   warmup=fidelity.sensor_warmup)
         params = self.params.firmware_parameters()
         params.update(config.firmware_params)
         self.firmware = firmware or MultiSensorFirmware(params=params)
@@ -102,6 +116,8 @@ class Simulation:
         self.wall_time_s = 0.0
         self.firmware_events: list[dict] = []
         self.truth: Truth | None = None
+        self.gnss = GnssReceiver(config.gnss, seed=config.seed, origin_ned=config.start_ned) if config.gnss else None
+        self.last_gnss = None
         self._outside_logged = False
 
     # ---------------------------------------------------------------- inputs
@@ -135,6 +151,9 @@ class Simulation:
         self.pending[2].extend(mag)
         self.step_index += 1
         if self.step_index % self.control_every == 0:
+            fix = self.gnss.update(self.time_us, truth.pos_ned, truth.vel_ned) if self.gnss else None
+            if fix is not None:
+                self.last_gnss = fix
             odometry = self.odometry_provider.poll(self) if self.odometry_provider is not None else None
             if odometry is not None:
                 self.last_odometry = odometry
@@ -144,7 +163,8 @@ class Simulation:
                                        sticks=self.command.sticks, sp_pos_ned=self.command.sp_pos_ned,
                                        sp_yaw=self.command.sp_yaw, sp_vel_ned=self.command.sp_vel_ned)
                 self._command_dirty = False
-            self.actuator, self.health = self.firmware.tick(self.time_us, *self.pending, odometry=odometry, command=command)
+            options = {"gnss": fix} if self.gnss else {}
+            self.actuator, self.health = self.firmware.tick(self.time_us, *self.pending, odometry=odometry, command=command, **options)
             self.pending = ([], [], [])
             if self.health.events:
                 self.firmware_events.append({"t": t, "events": self.health.event_names(),

@@ -92,6 +92,28 @@ def _ccw(poly):
 
 def _flat_surfaces(world: World) -> list[dict]:
     out = []
+    if world.name == "foothills":
+        from saarthi.simcore.foothills import ROADS, FIELDS
+        for points, width in ROADS:
+            out.append({"kind":"asphalt", "type":"polyline", "width_cm":width*100, "z_cm":3.,
+                        "points":[world_xy_to_ue_cm(x,y)[:2] for x,y in points]})
+        for x,y,w,h,kind in FIELDS + [(0.,-110.,14.,14.,"pad")]:
+            out.append({"kind":kind,"type":"polygon","z_cm":2.,
+                        "points":[world_xy_to_ue_cm(x+dx,y+dy)[:2]
+                                  for dx,dy in ((-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2))]})
+        for ob in world.obstacles:
+            if not isinstance(ob,Prism) or not ob.name.startswith(("house_","market_","community_")):
+                continue
+            x0,y0,x1,y1 = ob.bbox
+            out.append({"kind":"concrete","type":"polygon","z_cm":2.5,
+                        "points":[world_xy_to_ue_cm(x,y)[:2] for x,y in
+                                  ((x0-3,y0-3),(x1+3,y0-3),(x1+3,y1+3),(x0-3,y1+3))]})
+            cx,cy = (x0+x1)/2,(y0+y1)/2
+            road_y = -65. if cy<0 else 45.
+            lo,hi = sorted((cy,road_y))
+            out.append({"kind":"concrete","type":"polygon","z_cm":2.4,
+                        "points":[world_xy_to_ue_cm(x,y)[:2] for x,y in
+                                  ((cx-1.2,lo),(cx+1.2,lo),(cx+1.2,hi),(cx-1.2,hi))]})
     if world.name == "bennett":
         from saarthi.sim.bennett_replica import load_plan
         plan = load_plan()
@@ -105,8 +127,11 @@ def _flat_surfaces(world: World) -> list[dict]:
     if world.name == "test_range":
         out.append({"kind": "pad", "type": "polygon", "z_cm": 1.0, "label": "home_pad",
                     "points": [world_xy_to_ue_cm(x, y - 120.0)[:2] for x, y in ((-2.5, -2.5), (2.5, -2.5), (2.5, 2.5), (-2.5, 2.5))]})
-        out.append({"kind": "asphalt", "type": "polygon", "z_cm": 2.0, "label": "strip",
-                    "points": [world_xy_to_ue_cm(x, y)[:2] for x, y in ((-6, -180), (6, -180), (6, 120), (-6, 120))]})
+        out.append({"kind": "asphalt", "type": "polyline", "z_cm": 2.0, "width_cm": 1200,
+                    "points": [[-18000, 0], [12000, 0]]})
+    if world.name == "coastal":
+        out.append({"kind": "asphalt", "type": "polyline", "z_cm": 2., "width_cm": 1300,
+                    "points": [[-22000, -1200], [22000, -1200]]})
     if world.name == "indoor":
         out.append({"kind": "pad", "type": "polygon", "z_cm": 1.0, "label": "home_pad",
                     "points": [world_xy_to_ue_cm(x, y)[:2] for x, y in ((-2.5, -2.5), (2.5, -2.5), (2.5, 2.5), (-2.5, 2.5))]})
@@ -142,12 +167,19 @@ def manifest(world: World) -> dict:
     return {"schema": 1, "world": world.name, "label": world.label, "extent_m": world.extent_m,
             # 20 km half-size: the physics ground is unbounded and the horizon must not show an edge (F-5).
             "ground": {"material": ground, "half_size_cm": max(20000.0, world.extent_m * 1.6) * 100},
-            "indoor": world.name == "indoor", "solids": solids, "surfaces": _flat_surfaces(world)}
+            "indoor": world.name == "indoor", "solids": solids, "surfaces": _flat_surfaces(world),
+            "terrain": None if world.terrain is None else {
+                "x0":world.terrain.x0,"y0":world.terrain.y0,"spacing":world.terrain.spacing,
+                "heights":world.terrain.heights,"material":world.terrain.material,
+                "normals_enu":world.terrain.vertex_normals()}}
 
 
 def export(world_name: str, out_root: Path = DEFAULT_OUT, tex_size: int = TEX_SIZE) -> Path:
     world = world_catalog.load(world_name)
     m = manifest(world)
+    from .scenery import details, leaf_triangles
+    m["scenery"] = details(m)
+    m["scenery"]["leaf_triangles"] = leaf_triangles(palm=world_name == "coastal")
     out = out_root / world_name
     kinds = sorted({s["material"] for s in m["solids"]} | {s["kind"] for s in m["surfaces"]} | {m["ground"]["material"]})
     m["materials"] = {k: write_textures(k, out / "textures", tex_size) for k in kinds}

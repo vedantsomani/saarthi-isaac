@@ -3,7 +3,8 @@
 One obstacle list per world: the renderer draws exactly these solids, the plant collides
 with them and range sensors ray-cast against them, so visual, collision and sensor-visible
 geometry cannot drift apart. Obstacles are vertical prisms (polygon footprint, base and
-top heights) and vertical cylinders. Coordinates: local ENU footprints (x east, y north),
+top heights) and vertical cylinders, with an optional shared triangle heightfield.
+Coordinates: local ENU footprints (x east, y north),
 heights up, metres. The plant asks in NED and this module converts.
 
 Tunnelling bound: penalty contact is evaluated every plant step; at 1 kHz and 25 m/s the
@@ -72,13 +73,14 @@ class World:
     MARGIN = 3.0   # grid cells include obstacles within this distance; must exceed any query radius (<= 2 m)
 
     def __init__(self, name: str, obstacles: list, *, extent_m: float = 400.0, label: str = "", ground_material="grass",
-                 cell: float = 8.0) -> None:
+                 cell: float = 8.0, terrain=None) -> None:
         self.name = name
         self.label = label
         self.obstacles = obstacles
         self.extent_m = extent_m
         self.ground_material = ground_material
         self.cell = cell
+        self.terrain = terrain
         self.grid: dict[tuple[int, int], list] = {}
         for ob in obstacles:
             x0, y0, x1, y1 = ob.bbox
@@ -93,7 +95,7 @@ class World:
     def surface_height(self, x: float, y: float, z: float | None = None) -> float:
         """Height (up) of the walkable surface under ENU (x, y). Roofs count only for points
         at most 0.5 m below the roof, so a wall contact is not mistaken for a roof landing."""
-        h = 0.0
+        h = self.terrain.height(x, y) if self.terrain is not None else 0.0
         for ob in self._near(x, y):
             if isinstance(ob, Prism):
                 inside = _inside(x, y, ob.polygon)
@@ -109,7 +111,7 @@ class World:
     def sphere_contact(self, pos_ned, radius: float):
         """Deepest penetration of a sphere into any obstacle: (depth, normal_ned) or None."""
         x, y, z = pos_ned[1], pos_ned[0], -pos_ned[2]
-        best = None
+        best = self.terrain.sphere_contact(x, y, z, radius) if self.terrain is not None else None
         for ob in self._near(x, y):
             x0, y0, x1, y1 = ob.bbox
             if x < x0 - radius or x > x1 + radius or y < y0 - radius or y > y1 + radius:
@@ -170,6 +172,8 @@ class World:
             if pd >= 0.0:
                 return ground_hit if ground_hit is not None and ground_hit <= max_range else t
             x, y, z = pe, pn, -pd
+            if self.terrain is not None and z <= self.terrain.height(x, y):
+                return t
             for ob in self._near(x, y):
                 if ob.base <= z <= ob.top:
                     if isinstance(ob, Prism):

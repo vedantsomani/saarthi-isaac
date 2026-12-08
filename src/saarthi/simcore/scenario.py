@@ -17,6 +17,7 @@ import yaml
 from saarthi.fcsim.wire import ARM, ARM_KEEP, DISARM, KILL, MODE_NAMES, CommandFrame
 
 from .environment import EnvironmentConfig, WindConfig
+from .fidelity import Fidelity
 from .recorder import Recorder
 from .sensors import Fault
 from .sim import SimConfig, Simulation
@@ -94,6 +95,8 @@ class Scenario:
     start_yaw_deg: float = 0.0
     record_rate_hz: float = 50.0
     expect: dict = field(default_factory=dict)
+    gnss: dict | None = None
+    fidelity: str | dict = "baseline"   # physics-fidelity profile name or flag mapping (fidelity.py)
 
     @classmethod
     def load(cls, path: str | Path) -> "Scenario":
@@ -105,7 +108,7 @@ class Scenario:
                    navigation=d.get("navigation", "none"), plant_rate_hz=int(d.get("plant_rate_hz", 1000)),
                    faults=faults, mission=list(d.get("mission", [])), start_ned=tuple(d.get("start_ned", (0, 0, 0))),
                    start_yaw_deg=float(d.get("start_yaw_deg", 0)), record_rate_hz=float(d.get("record_rate_hz", 50)),
-                   expect=d.get("expect", {}))
+                   expect=d.get("expect", {}), gnss=d.get("gnss"), fidelity=d.get("fidelity", "baseline"))
 
     def environment_config(self) -> EnvironmentConfig:
         return environment_config(self.environment)
@@ -167,12 +170,21 @@ class MissionScript:
                                          sp_pos_ned=tuple(st["sp"]), sp_yaw=st["yaw"]))
 
 
-def build(scenario: Scenario, *, odometry_provider=None, output_stage=None, load_providers=(), recorder=None):
+def build(scenario: Scenario, *, odometry_provider=None, output_stage=None, load_providers=(), recorder=None,
+          sim_overrides: dict | None = None):
+    """`sim_overrides`: SimConfig fields to replace (e.g. a perturbed `aircraft` with nominal `firmware_params`)."""
+    from dataclasses import replace
     from .worlds import load as load_world
     world = load_world(scenario.world)
     config = SimConfig(seed=scenario.seed, plant_rate_hz=scenario.plant_rate_hz, environment=scenario.environment_config(),
                        faults=scenario.faults, start_ned=scenario.start_ned, start_yaw=math.radians(scenario.start_yaw_deg),
-                       ambient_c=PRESETS[scenario.environment].get("ambient_c", 25.0))
+                       ambient_c=PRESETS[scenario.environment].get("ambient_c", 25.0),
+                       fidelity=Fidelity.parse(scenario.fidelity))
+    if sim_overrides:
+        config = replace(config, **sim_overrides)
+    if scenario.gnss:
+        from .gnss import GnssConfig
+        config.gnss = GnssConfig.from_dict(scenario.gnss)
     sim = Simulation(config, world=world, odometry_provider=odometry_provider, output_stage=output_stage,
                      load_providers=load_providers, recorder=recorder)
     return sim
@@ -199,9 +211,11 @@ def fault_detection(sim: Simulation) -> list[dict]:
     return out
 
 
-def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict:
-    recorder = Recorder(scenario.record_rate_hz)
-    sim = build(scenario, recorder=recorder, **providers)
+def run(scenario: Scenario, output_dir: Path | None = None, *, recorder: Recorder | None = None,
+        sim_overrides: dict | None = None, **providers) -> dict:
+    """Run the mission. Pass `recorder` to keep the in-memory trace for analysis without writing files."""
+    recorder = recorder if recorder is not None else Recorder(scenario.record_rate_hz)
+    sim = build(scenario, recorder=recorder, sim_overrides=sim_overrides, **providers)
     script = MissionScript(scenario.mission, nav_loss_land_s=scenario.expect.get("nav_loss_land_s", 3.0))
     wall = time.perf_counter()
     errors = []
@@ -235,13 +249,20 @@ def run(scenario: Scenario, output_dir: Path | None = None, **providers) -> dict
         "truth_horizontal_distance_from_home_final_m": round(errors[-1][3], 3) if errors else None,
         "error_series_1hz": [(round(t, 1), round(h, 3)) for t, h, _, _ in errors[::10]],
         "vehicle_events": sim.vehicle.events, "mission_events": script.events, "faults": fault_detection(sim),
+        "fidelity": sim.fidelity.to_dict(),
         "battery_final_v": round(sim.vehicle.battery.voltage, 3), "battery_consumed_ah": round(sim.vehicle.battery.consumed_ah, 4),
+        "battery_final_temp_c": round(sim.vehicle.battery.temperature_c, 2) if sim.fidelity.battery_thermal else None,
+        "battery_final_soc": round(sim.vehicle.battery.soc, 4),
         "firmware_bytes_sent": sim.firmware.bytes_sent,
         "home_ned": [round(x, 3) for x in home],
+        "gnss": sim.gnss.status() if sim.gnss else None,
+        "gnss_events": sim.gnss.events if sim.gnss else [],
         "companion": providers["odometry_provider"].summary() if providers.get("odometry_provider") is not None else None,
     }
     if output_dir is not None:
         events = sim.vehicle.events + script.events + [{"t": e["t"], "firmware": e["events"]} for e in sim.firmware_events] + sim.faults.log
+        if sim.gnss:
+            events += sim.gnss.events
         recorder.write(Path(output_dir), summary=summary, events=sorted(events, key=lambda e: e.get("t", e.get("t_injected", 0))))
         (Path(output_dir) / "scenario.json").write_text(json.dumps(scenario.__dict__, default=str, indent=1), encoding="utf-8")
     return summary

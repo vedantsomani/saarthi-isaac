@@ -98,7 +98,25 @@ def indoor() -> World:
     return World("indoor", obs, extent_m=30, label="Indoor GPS-denied course (synthetic)", ground_material="floor")
 
 
-WORLDS = {"test_range": test_range, "bennett": bennett, "indoor": indoor}
+def coastal() -> World:
+    """Fictional coastal promenade; static solids are shared with the sensor renderer."""
+    obs = []
+    for i in range(9):
+        y = -145 + i * 36
+        obs.append(_box(f"coastal_hotel_{i}", -48, y, 24, 26, 0, 12 + (i % 4) * 4,
+                        material="concrete"))
+        for side in (-1, 1):
+            x = 10 + side * 11
+            obs.append(Cylinder(f"palm_{i}_{side}_trunk", (x, y), 0.28, 0, 8., "trunk"))
+            obs.append(Cylinder(f"palm_{i}_{side}_crown", (x, y), 3.4, 7.2, 10.2, "foliage"))
+    return World("coastal", obs, extent_m=320,
+                 label="Fictional coastal promenade; procedural architecture; water is visual only",
+                 ground_material="concrete")
+
+
+from .foothills import build as foothills
+
+WORLDS = {"test_range": test_range, "bennett": bennett, "indoor": indoor, "coastal": coastal, "foothills": foothills}
 
 
 def load(name: str) -> World:

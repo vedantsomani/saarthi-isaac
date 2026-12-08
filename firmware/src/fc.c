@@ -663,11 +663,43 @@ void fc_on_odometry(fc_t *fc, const fcw_odometry_t *odom)
     fc->odom_new = 1;
 }
 
+void fc_on_gnss(fc_t *fc, const fcw_gnss_fix_t *fix)
+{
+    fc->gnss = *fix;
+    fc->gnss_new = 1;
+}
+
 void fc_tick(fc_t *fc, uint64_t now_us, fcw_actuator_t *out, fcw_health_t *health)
 {
     fcw_sensor_t fused;
     fc->frontend.calibrating = !fc->armed && fc->landed;
     fcm_fuse(&fc->frontend, now_us, &fused);
+    /* GNSS (NEW): hand a fix to the unchanged GPS fusion in fc_step only while the integrity
+     * monitor trusts it. An untrusted fix is dropped here, so GPS_OK times out (GPS_TIMEOUT) and
+     * navigation continues on external odometry if that is fresh, else position modes fall back. */
+    if (fc->gnss_new) {
+        fc->gnss_new = 0;
+        const fcw_gnss_fix_t *g = &fc->gnss;
+        /* Trust is not a substitute for transport/data validation. Never let an old,
+         * future, replayed or non-finite fix refresh GPS_OK or poison the estimator. */
+        int valid = (g->flags & FCW_GNSS_TRUSTED) && g->fix >= 3
+            && g->time_us > fc->last_gnss_sample_us && g->time_us <= now_us
+            && now_us - g->time_us <= 500000u
+            && g->lat_e7 >= -900000000 && g->lat_e7 <= 900000000
+            && g->lon_e7 >= -1800000000 && g->lon_e7 <= 1800000000
+            && isfinite(g->alt_m);
+        for (int i = 0; i < 3; ++i) valid = valid && isfinite(g->vel_ned[i]);
+        if (valid) {
+            fc->last_gnss_sample_us = g->time_us;
+            fused.lat_e7 = fc->gnss.lat_e7; fused.lon_e7 = fc->gnss.lon_e7; fused.alt_m = fc->gnss.alt_m;
+            for (int i = 0; i < 3; ++i) fused.vel_ned[i] = fc->gnss.vel_ned[i];
+            fused.fix = fc->gnss.fix;
+            fused.flags |= FCW_SENSOR_GPS_NEW;
+        } else {
+            fc->gnss_untrusted++;
+            fc->frontend.events |= FCM_EV_GNSS_UNTRUSTED;
+        }
+    }
     fc_step(fc, &fused, out);
     uint8_t nav = gps_ok(fc, now_us) ? 1u : (odom_ok(fc, now_us) ? 2u : 0u);
     if (health) fcm_health(&fc->frontend, now_us, nav, health);
@@ -706,6 +738,9 @@ size_t fc_handle_bytes(fc_t *fc, const uint8_t *in, size_t length, uint8_t *out,
         } else if (type == FCW_ODOMETRY) {
             fcw_odometry_t v;
             if (fcw_odometry_unpack(payload, payload_length, &v)) fc_on_odometry(fc, &v);
+        } else if (type == FCW_GNSS_FIX) {
+            fcw_gnss_fix_t v;
+            if (fcw_gnss_fix_unpack(payload, payload_length, &v)) fc_on_gnss(fc, &v);
         } else if (type == FCW_TICK && payload_length == FCW_TICK_SIZE) {
             uint64_t now = 0;
             for (int k = 7; k >= 0; --k) now = (now << 8) | payload[k];

@@ -101,6 +101,10 @@ mags:
     soft_iron: [[1.02, 0.01, 0.0], [0.01, 0.98, 0.0], [0.0, 0.0, 1.01]]
     current_interference_gauss_per_a: [0.0010, -0.0004, 0.0016]   # battery/ESC current coupling
     verify: "MMC5983MA DS; board hard/soft iron from calibration"
+board_thermal:
+  # Used only by the `sensor_warmup` fidelity model: die temperature rises from ambient after power-on
+  # towards each sensor's operating offset with this time constant (heater: 4x faster). PROVISIONAL.
+  warmup_tau_s: 120.0
 environment_field:
   # Earth field at the Bennett area (28.45 N, 77.58 E). PROVISIONAL approximation, not WMM output:
   # total ~0.47 G, inclination ~41 deg, declination ~+1 deg.

@@ -8,7 +8,9 @@ Audience: engineers extending the simulator or integrating real Saarthi hardware
 |---|---|---|---|
 | Clock + loop | `saarthi.simcore.sim.Simulation` | integer-µs sim time, step index, ESC command hold | everything below |
 | Plant (6-DOF) | `simcore.vehicle.Vehicle` | true pos/vel/attitude/rate, rotor speeds, battery | ESC commands, environment, world, external loads |
-| Environment | `simcore.environment` | ISA air, wind + gust state, common pressure disturbance | — |
+| Rotor aero (opt-in) | `simcore.rotor_aero.RotorAero` | per-rotor inflow, thrust/torque ratios, VRS state | hub air velocity, rotor speeds |
+| Environment | `simcore.environment` (+ `simcore.turbulence` Dryden, opt-in) | ISA air, wind + gust state, common pressure disturbance | aircraft height/velocity (Dryden only) |
+| Fidelity profile | `simcore.fidelity.Fidelity` | which optional plant models run (`baseline` = validated plant) | — |
 | World geometry | `simcore.world` / `simcore.worlds` | obstacle list (physics, sensors, rendering share it) | — |
 | Sensors | `simcore.sensors.SensorSuite` | per-instance bias/noise/filter/fault state, latency queues | `Truth` (plant) |
 | Flight controller | `firmware/src/fc.c` + NEW `fcm.c` (C11, ctypes or UDP/serial) | estimator, supervisor, control | sensor samples, odometry, commands |
@@ -38,6 +40,14 @@ before live flight resumes (the UI says so).
 - Sensor IDs: IMU0 ICM-45686, IMU1 ISM330DHCX, IMU2 BMI088, IMU3 ICM-42688-P (G474); BARO0 ICP-20100,
   BARO1 BMP581, BARO2 BMP390 (G474); MAG0 MMC5983MA. Timestamps: FC clock µs at sample time
   (+ injected drift); camera frames stamped at exposure midpoint.
+
+## Physics fidelity
+
+`SimConfig.fidelity` selects `baseline` (validated, default) or `realistic` (rotor inflow and
+H-force, vortex ring state, Dryden turbulence, battery and sensor thermal models). `baseline` is
+bit-identical to the plant before profiles existed. Rotor inflow is evaluated once per plant step
+from the state at its start and held across the RK4 stages, like the motor command; the H-force
+is evaluated inside every stage. See [FIDELITY.md](FIDELITY.md).
 
 ## Timing model
 

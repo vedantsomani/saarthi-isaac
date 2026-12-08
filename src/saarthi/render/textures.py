@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import functools
 import zlib
+from typing import TYPE_CHECKING
 
 import numpy as np
-from panda3d.core import SamplerState, Texture
+
+if TYPE_CHECKING:
+    from panda3d.core import Texture
 
 
 def _noise(size: int, seed: int, octaves: int = 5) -> np.ndarray:
@@ -35,6 +38,7 @@ def _noise(size: int, seed: int, octaves: int = 5) -> np.ndarray:
 
 
 def _to_texture(name: str, rgb: np.ndarray) -> Texture:
+    from panda3d.core import SamplerState, Texture
     rgb = np.clip(rgb, 0, 255).astype(np.uint8)
     h, w, _ = rgb.shape
     tex = Texture(name)
@@ -70,7 +74,16 @@ def texture_rgb(kind: str, s: int = 512) -> np.ndarray:
     n = _noise(s, h % 1000)
     fine = _noise(s, 7 + h % 97, octaves=3)
     yy, xx = _tile_coords(s)
-    if kind in ("grass", "campus"):
+    if kind.startswith("plaster_"):
+        base = {"plaster_sand":(187,151,105), "plaster_rose":(172,110,91),
+                "plaster_cream":(207,196,167)}[kind]
+        rgb = _tint(n*.7+fine*.3,base,(18,16,14))
+        rgb[((yy%512)>480)&(n>.5)] *= .78  # weathered lower wall
+    elif kind in ("crop", "soil"):
+        base = (98,112,43) if kind == "crop" else (113,85,53)
+        rgb = _tint(n*.65+fine*.35,base,(22,24,14))
+        rgb *= (0.87+0.13*np.cos(xx*2*np.pi/32.))[...,None]
+    elif kind in ("grass", "campus"):
         speck = (np.random.default_rng(3).random((s, s)) > 0.985) * 40
         rgb = _tint(n * 0.7 + fine * 0.3, (78, 112, 52), (30, 34, 20)) + speck[..., None] * np.array([0.8, 0.7, 0.2])
     elif kind == "asphalt":

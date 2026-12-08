@@ -35,7 +35,7 @@ enum fcw_type { FCW_SENSOR = 0x01, FCW_COMMAND = 0x02, FCW_ACTUATOR = 0x10 };
  * ACTUATOR followed by HEALTH. Frame header/version unchanged. */
 enum fcw_type_multi {
     FCW_IMU_SAMPLE = 0x03, FCW_BARO_SAMPLE = 0x04, FCW_MAG_SAMPLE = 0x05,
-    FCW_ODOMETRY = 0x06, FCW_TICK = 0x07, FCW_HEALTH = 0x11
+    FCW_ODOMETRY = 0x06, FCW_TICK = 0x07, FCW_GNSS_FIX = 0x08, FCW_HEALTH = 0x11
 };
 
 #define FCW_SENSOR_SIZE 92u

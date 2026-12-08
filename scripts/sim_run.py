@@ -23,8 +23,13 @@ def main() -> int:
     ap.add_argument("--duration", type=float)
     ap.add_argument("--output", type=Path)
     ap.add_argument("--environment", help="override the scenario's environment preset")
+    ap.add_argument("--fidelity", choices=["baseline", "realistic"],
+                    help="override the physics-fidelity profile (docs/sim/FIDELITY.md)")
     a = ap.parse_args()
     sc = Scenario.load(a.scenario)
+    if a.fidelity:
+        sc.fidelity = a.fidelity
+        sc.name = f"{sc.name}_{a.fidelity}"
     if a.environment:
         sc.environment = a.environment
         sc.name = f"{sc.name}_{a.environment}"
@@ -40,7 +45,9 @@ def main() -> int:
     summary = run(sc, out, **providers)
     brief = {k: summary[k] for k in ("scenario", "seed", "sim_duration_s", "real_time_factor", "final_mode",
                                      "est_horizontal_error_final_m", "est_horizontal_error_max_m",
-                                     "truth_horizontal_distance_from_home_final_m", "vehicle_events", "companion")}
+                                     "truth_horizontal_distance_from_home_final_m", "vehicle_events", "companion",
+                                     "battery_consumed_ah", "battery_final_temp_c")}
+    brief["fidelity"] = summary["fidelity"]["profile"]
     print(json.dumps(brief, indent=1))
     print(f"SIM_RUN_DONE {out}")
     return 0

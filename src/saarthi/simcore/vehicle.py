@@ -14,9 +14,16 @@ Cheeseman-Bennett ground effect, four landing-gear contact points and four prop-
 with penalty normal force and regularised Coulomb friction, sphere-vs-prism building
 collisions, per-rotor failures, prop strikes.
 
-Not modelled (stated limits): blade flapping, rotor-rotor interaction, vortex ring state,
-structural flexibility, detailed propwash on the airframe, battery temperature. The ground
-effect model is applied only for h/R >= 0.5 and capped at `max_gain`.
+Optional higher-fidelity models (off in the validated `baseline` fidelity profile, on in
+`realistic`; see fidelity.py and docs/sim/FIDELITY.md): momentum/blade-element rotor inflow
+(thrust and torque vary with climb and edgewise airspeed; replaces the fixed vertical body
+drag), rotor H-force / blade-flapping drag at each hub (replaces the fixed horizontal body
+drag, and its hub height gives the nose-up flapping moment), empirical vortex ring state, and
+a lumped battery thermal model.
+
+Not modelled (stated limits): non-uniform and dynamic inflow, rotor-rotor interaction,
+blade-flapping hub-stiffness moment, structural flexibility, detailed propwash on the
+airframe. The ground effect model is applied only for h/R >= 0.5 and capped at `max_gain`.
 """
 from __future__ import annotations
 
@@ -28,6 +35,7 @@ import yaml
 
 from .battery import Battery, BatteryParams
 from .environment import RHO0, Environment
+from .fidelity import Fidelity
 from .frames import Quat, Vec, q_derivative, q_from_euler, q_normalize, q_rotate, q_rotate_inv, v_cross
 
 G = 9.80665
@@ -100,7 +108,7 @@ class AircraftParams:
             efficiency=float(_v(m["efficiency"])),
             battery=BatteryParams(int(b["cells_series"]), float(_v(b["capacity_ah"])), float(_v(b["r0_ohm"])),
                                   float(_v(b["r1_ohm"])), float(_v(b["c1_farad"])), b["ocv_curve"],
-                                  float(b["cutoff_cell_v"]), float(b["avionics_current_a"])),
+                                  float(b["cutoff_cell_v"]), float(b["avionics_current_a"]), b.get("thermal")),
             drag_lin=tuple(_v(a["linear_drag_body"])), drag_quad=tuple(_v(a["quadratic_drag_body"])),
             drag_rot=tuple(_v(a["rotational_drag"])), ground_effect_max=float(a["ground_effect"]["max_gain"]),
             ground_effect_min_hr=float(a["ground_effect"]["valid_min_height_over_radius"]),
@@ -147,10 +155,12 @@ class ExternalLoad:
 
 class Vehicle:
     def __init__(self, params: AircraftParams, env: Environment, *, world=None, yaw: float = 0.0,
-                 position_ned: Vec = (0.0, 0.0, 0.0), soc: float = 1.0) -> None:
+                 position_ned: Vec = (0.0, 0.0, 0.0), soc: float = 1.0, fidelity: Fidelity | None = None,
+                 seed: int = 0, ambient_c: float = 25.0) -> None:
         self.p = params
         self.env = env
         self.world = world
+        self.fidelity = fidelity = fidelity or Fidelity()
         gear = max(pt[2] for pt in params.contact_points)
         ground = self.ground_down(position_ned[0], position_ned[1], position_ned[2])
         # Start parked at static gear compression (no settling transient at power-up).
@@ -164,7 +174,29 @@ class Vehicle:
         self._rotor_tau = [1.0] * 4
         self.rotor_health = [1.0, 1.0, 1.0, 1.0]   # thrust multiplier; 0 = failed
         self.rotor_stuck: list[float | None] = [None, None, None, None]
-        self.battery = Battery(params.battery, soc)
+        self.battery = Battery(params.battery, soc, thermal=fidelity.battery_thermal,
+                               temperature_c=ambient_c, ambient_c=ambient_c)
+        # Optional rotor aerodynamics. Thrust/torque ratios stay exactly 1.0 without them, so the
+        # baseline arithmetic is unchanged (x * 1.0 == x in IEEE 754).
+        self.thrust_ratio = [1.0, 1.0, 1.0, 1.0]
+        self.torque_ratio = [1.0, 1.0, 1.0, 1.0]
+        self.aero = None
+        self._rotor_drag_k = 0.0
+        dl = list(params.drag_lin)
+        if fidelity.rotor_inflow or fidelity.rotor_drag:
+            from .rotor_aero import RotorAero, RotorAeroParams
+            aero_params = RotorAeroParams.from_aircraft(
+                params.raw.get("rotor_aero", {}), kt=params.kt, kq=params.kq, radius=params.prop_radius,
+                hover_omega=params.hover_omega, drag_lin_xy=0.5 * (params.drag_lin[0] + params.drag_lin[1]))
+            self.aero_params = aero_params
+            if fidelity.rotor_inflow:
+                self.aero = RotorAero(aero_params, inflow=True, vortex_ring=fidelity.vortex_ring, seed=seed)
+                dl[2] = 0.0          # axial rotor damping now comes from the inflow model
+            if fidelity.rotor_drag:
+                self._rotor_drag_k = aero_params.drag_coefficient
+                dl[0] = dl[1] = 0.0  # the fixed horizontal "rotor drag" stand-in is replaced
+        self._drag_lin = tuple(dl)
+        self.rotor_drag_force: Vec = (0.0, 0.0, 0.0)
         self.time = 0.0
         self.specific_force_body: Vec = q_rotate_inv(self.s.q, (0.0, 0.0, -G))
         self.alpha_body: Vec = (0.0, 0.0, 0.0)
@@ -179,6 +211,7 @@ class Vehicle:
         self._tips = tuple(self.rotor_tip_points())
         self._clear = False
         self._clear_walls = False
+        self._in_vrs = False
 
     # ------------------------------------------------------------ geometry
     def ground_down(self, north: float, east: float, down: float | None = None) -> float:
@@ -237,14 +270,15 @@ class Vehicle:
         tx = ty = tz = 0.0
         hz = 0.0  # rotor angular momentum about body z
         thrust = self.thrust
+        tr, qr = self.thrust_ratio, self.torque_ratio
         for i, rot in enumerate(p.rotors):
             w = self.rotor_omega[i]
-            t = p.kt * rho_ratio * w * w * ge * self.rotor_health[i]
+            t = p.kt * rho_ratio * w * w * ge * self.rotor_health[i] * tr[i]
             thrust[i] = t
             fz -= t
             tx += -rot.y * t       # r x (0,0,-T) with hub z offset contributing no roll/pitch torque
             ty += rot.x * t
-            tz += rot.direction * (p.kq * rho_ratio * w * w * self.rotor_health[i] + p.rotor_inertia * self.rotor_domega[i])
+            tz += rot.direction * (p.kq * rho_ratio * w * w * self.rotor_health[i] * qr[i] + p.rotor_inertia * self.rotor_domega[i])
             hz += -rot.direction * p.rotor_inertia * w
         # Gyroscopic precession of the rotor angular momentum: -omega x h
         tx += -(omega[1] * hz)
@@ -252,7 +286,26 @@ class Vehicle:
         # Aerodynamic drag on air-relative velocity (body axes).
         wind = self.env.wind_ned(height_m=h)   # h = rotor-plane height above the local surface (shear, if configured)
         air_body = q_rotate_inv(q, (vel[0] - wind[0], vel[1] - wind[1], vel[2] - wind[2]))
-        dl, dq = p.drag_lin, p.drag_quad
+        dl, dq = self._drag_lin, p.drag_quad
+        if self._rotor_drag_k:
+            # Rotor H-force (blade flapping / induced drag): -k rho/rho0 Omega u_inplane at each hub. Applied at the
+            # hub, so a hub above the COM turns forward-flight drag into the nose-up flapping moment.
+            k = self._rotor_drag_k * rho_ratio
+            hx_sum = hy_sum = 0.0
+            for i, rot in enumerate(p.rotors):
+                ux = air_body[0] + omega[1] * rot.z - omega[2] * rot.y
+                uy = air_body[1] + omega[2] * rot.x - omega[0] * rot.z
+                c = -k * self.rotor_omega[i] * self.rotor_health[i]
+                hx, hy = c * ux, c * uy
+                hx_sum += hx
+                hy_sum += hy
+                tx += -rot.z * hy
+                ty += rot.z * hx
+                tz += rot.x * hy - rot.y * hx
+            fx += hx_sum
+            fy += hy_sum
+            if record:
+                self.rotor_drag_force = (hx_sum, hy_sum, 0.0)
         fx += -(dl[0] + dq[0] * rho_ratio * abs(air_body[0])) * air_body[0]
         fy += -(dl[1] + dq[1] * rho_ratio * abs(air_body[1])) * air_body[1]
         fz += -(dl[2] + dq[2] * rho_ratio * abs(air_body[2])) * air_body[2]
@@ -331,9 +384,35 @@ class Vehicle:
             if near is not None:
                 self._clear = False
 
+    def _update_rotor_aero(self, dt: float) -> None:
+        """Quasi-steady inflow (and VRS) per rotor from the state at the start of the step, held over the step."""
+        s, p = self.s, self.p
+        n, e, d = s.pos
+        h = self.ground_down(n, e, d) - (d + p.rotors[0].z)
+        wind = self.env.wind_ned(height_m=h)
+        air = q_rotate_inv(s.q, (s.vel[0] - wind[0], s.vel[1] - wind[1], s.vel[2] - wind[2]))
+        om = s.omega
+        hubs = [(air[0] + om[1] * r.z - om[2] * r.y, air[1] + om[2] * r.x - om[0] * r.z,
+                 air[2] + om[0] * r.y - om[1] * r.x) for r in p.rotors]
+        aero = self.aero
+        aero.update(hubs, self.rotor_omega, dt)
+        self.thrust_ratio[:] = aero.thrust_ratio
+        self.torque_ratio[:] = aero.torque_ratio
+        if aero.vortex_ring:
+            sev = aero.vrs_max
+            if sev >= 0.5 and not self._in_vrs:
+                self._in_vrs = True
+                self.events.append({"t": round(self.time, 6), "event": "vortex_ring_state", "severity": round(sev, 3),
+                                    "descent_over_vh": round(-min(aero.x), 3)})
+            elif sev < 0.2 and self._in_vrs:
+                self._in_vrs = False
+                self.events.append({"t": round(self.time, 6), "event": "vortex_ring_exit"})
+
     def step(self, commands, armed: bool, dt: float) -> None:
         self._update_motors(commands, armed, dt)
         self._update_clearance(dt)
+        if self.aero is not None:
+            self._update_rotor_aero(dt)
         s = self.s
 
         def add(a, b, h):
@@ -357,10 +436,20 @@ class Vehicle:
         self.specific_force_body = q_rotate_inv(s.q, (acc[0], acc[1], acc[2] - G))
         # Electrical load: shaft power / efficiency at the present terminal voltage.
         _, _, rho = self.env.air(s.pos[2])
-        shaft = sum(self.p.kq * rho / RHO0 * w ** 3 * h for w, h in zip(self.rotor_omega, self.rotor_health))
+        if self.aero is None:
+            shaft = sum(self.p.kq * rho / RHO0 * w ** 3 * h for w, h in zip(self.rotor_omega, self.rotor_health))
+        else:
+            shaft = sum(self.p.kq * rho / RHO0 * w ** 3 * h * r
+                        for w, h, r in zip(self.rotor_omega, self.rotor_health, self.torque_ratio))
         current = shaft / (self.p.efficiency * max(self.battery.voltage, 1.0)) + self.p.battery.avionics_current_a
         self.battery.step(current, dt)
-        self.env.step(dt)
+        if self.battery.events:
+            self.events.extend({"t": round(self.time + dt, 6), **e} for e in self.battery.events)
+            self.battery.events.clear()
+        if self.env.dryden is not None:
+            self.env.step(dt, height_m=self.ground_down(s.pos[0], s.pos[1], s.pos[2]) - s.pos[2], vel_ned=s.vel)
+        else:
+            self.env.step(dt)
         self.time += dt
         self._contact_events()
 

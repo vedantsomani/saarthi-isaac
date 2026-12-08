@@ -1,0 +1,35 @@
+# Realistic-physics route (no GPU needed): GNSS-aided OFFBOARD square at 15 m AGL in hot, gusty Greater
+# Noida summer air (41 C, 4 m/s westerly with shear, Dryden turbulence), then return, descend and land.
+# Fidelity `realistic` adds rotor inflow (climb thrust loss, translational lift), rotor H-force/flapping,
+# vortex ring state, battery self-heating and sensor warm-up (docs/sim/FIDELITY.md).
+# Compare with the validated plant:  scripts\fidelity_compare.py configs\sim\scenarios\realistic_route.yaml
+name: realistic_route
+world: test_range
+seed: 1
+duration_s: 145
+environment: noida_summer_afternoon
+navigation: none
+fidelity: realistic
+start_ned: [-120.0, 0.0, 0.0]   # open field, >60 m from any obstacle for the whole route
+gnss:
+  schema: saarthi.gnss.v1
+  origin: {latitude_deg: 28.4506430, longitude_deg: 77.5837983, altitude_m: 0.0}
+  receiver: {rate_hz: 10.0, latency_s: 0.08, acquisition_s: 1.0, recovery_s: 2.0,
+             position_sigma_m: 0.6, velocity_sigma_mps: 0.08}
+  denied: []
+mission:
+  - {at: 1.0, arm: true, mode: ALT_HOLD, throttle: 0.0}
+  - {at: 3.0, throttle: 0.75}
+  - {at: 6.0, throttle: 0.5}
+  - {at: 7.0, mode: POS_HOLD}
+  - {at: 9.0, mode: OFFBOARD, sp: [0.0, 0.0, -15.0], yaw: 0}
+  # Leg times allow the firmware's 3 m/s VXY_MAX (and 1.2 m/s VZ_DN_MAX) plus ~5 s margin, so every
+  # waypoint is reached before the next one is commanded (time-based scripts otherwise cut corners).
+  - {at: 18.0, sp: [-80.0, 0.0, -15.0]}     # 80 m  -> ~27 s
+  - {at: 50.0, sp: [-80.0, 60.0, -15.0]}    # 60 m  -> ~20 s
+  - {at: 75.0, sp: [0.0, 0.0, -15.0]}       # 100 m -> ~33 s
+  - {at: 113.0, sp: [0.0, 0.0, -5.0]}       # 10 m down -> ~9 s
+  - {at: 125.0, mode: LAND}
+expect:
+  final_mode: LAND
+  max_final_distance_from_home_m: 3.0

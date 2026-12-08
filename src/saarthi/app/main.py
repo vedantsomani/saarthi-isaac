@@ -108,11 +108,14 @@ class QuickStart(QtWidgets.QWidget):
         self.output.addItem("G474 safety-MCU functional model", "g474")
         self.output.addItem("Pass-through (no safety model)", "passthrough")
         self.quality = QtWidgets.QComboBox(); self.quality.addItems(list(QUALITY))
+        self.fidelity = QtWidgets.QComboBox()
+        self.fidelity.addItem("Baseline (validated plant)", "baseline")
+        self.fidelity.addItem("Realistic: rotor inflow/drag, vortex ring, Dryden, thermal (PROVISIONAL)", "realistic")
         self.vajra = QtWidgets.QCheckBox("Run VAJRA telemetry link (real implementation over emulated mesh)")
         self.seed = QtWidgets.QSpinBox(); self.seed.setRange(1, 10_000)
         for name, w in (("Aircraft", self.aircraft), ("World", self.world), ("Environment", self.environment),
                         ("Controller", self.controller), ("Navigation", self.navigation), ("Safety MCU", self.output),
-                        ("Graphics quality", self.quality), ("Network", self.vajra), ("Scenario seed", self.seed)):
+                        ("Physics fidelity", self.fidelity), ("Graphics quality", self.quality), ("Network", self.vajra), ("Scenario seed", self.seed)):
             form.addRow(name + ":", w)
         outer.addLayout(form)
         note = QtWidgets.QLabel(
@@ -149,11 +152,12 @@ class QuickStart(QtWidgets.QWidget):
         self._combo(self.navigation, s.value("navigation", "vo"))
         self._combo(self.output, s.value("output", "g474"))
         self._combo(self.quality, s.value("quality", "Balanced"))
+        self._combo(self.fidelity, s.value("fidelity", "baseline"))
         self.vajra.setChecked(s.value("vajra", "true") in (True, "true"))
         self.seed.setValue(int(s.value("seed", 1)))
 
     def reset_defaults(self) -> None:
-        for k in ("world", "environment", "navigation", "output", "quality", "vajra", "seed", "view"):
+        for k in ("world", "environment", "navigation", "output", "quality", "fidelity", "vajra", "seed", "view"):
             self.settings.remove(k)
         self._load()
 
@@ -161,14 +165,14 @@ class QuickStart(QtWidgets.QWidget):
         return SessionConfig(world=self.world.currentData(), environment=self.environment.currentData(),
                              navigation=self.navigation.currentData(), seed=self.seed.value(),
                              quality=self.quality.currentText(), output_stage=self.output.currentData(),
-                             vajra=self.vajra.isChecked())
+                             vajra=self.vajra.isChecked(), fidelity=self.fidelity.currentData())
 
     def _start(self) -> None:
         c = self.config()
         s = self.settings
         s.setValue("world", c.world); s.setValue("environment", c.environment); s.setValue("navigation", c.navigation)
         s.setValue("output", c.output_stage); s.setValue("quality", c.quality); s.setValue("vajra", c.vajra)
-        s.setValue("seed", c.seed)
+        s.setValue("seed", c.seed); s.setValue("fidelity", c.fidelity)
         self.start.emit(c)
 
 
@@ -1181,6 +1185,7 @@ def main(argv=None) -> int:
     ap.add_argument("--world", choices=list(WORLD_LABELS))
     ap.add_argument("--quality", choices=list(QUALITY))
     ap.add_argument("--navigation", choices=["vo", "none"])
+    ap.add_argument("--fidelity", choices=["baseline", "realistic"], help="physics-fidelity profile")
     ap.add_argument("--benchmark", type=float, default=0.0, help="scripted benchmark seconds (after 10 s warm-up)")
     ap.add_argument("--size", default="", help="window size WxH")
     ap.add_argument("--smoke", action="store_true", help="scripted walkthrough of every panel/control, then exit")
@@ -1203,6 +1208,8 @@ def main(argv=None) -> int:
             cfg.quality = args.quality
         if args.navigation:
             cfg.navigation = args.navigation
+        if args.fidelity:
+            cfg.fidelity = args.fidelity
         QtCore.QTimer.singleShot(100, lambda: win.start_session(cfg))
     return app.exec()
 
